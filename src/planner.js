@@ -104,6 +104,7 @@ let cur = 1, curShape = 0, curRot = 0, tool = 'place', layer = 0, slice = false,
 let undoS = [], redoS = [];
 let dirty = true, needsRender = true;
 let counts = [], shapeCounts = [];
+let boxEnd = null;   // current opposite corner of the box being drawn (follows the cursor)
 let hover = null, boxA = null, boxB = null, stroke = null;   // boxB: 2nd corner of the 3-click box select
 
 const idx = (x, y, z) => (y * size.z + z) * size.x + x;
@@ -429,7 +430,7 @@ function heightAt(e, bx, bz, fallback) {
   const w0 = [o.x - (bx + 0.5), o.y, o.z - (bz + 0.5)], d0 = d.x * w0[0] + d.y * w0[1] + d.z * w0[2];
   return Math.min(size.y - 1, Math.max(0, Math.floor((w0[1] - d.y * d0) / den)));
 }
-const box3 = () => tool === 'select' || tool === 'boxerase';   // tools that use the 3-click box (corner, opposite corner, height)
+const box3 = () => tool === 'select' || tool === 'boxerase' || tool === 'figure';   // tools that use the 3-click box (corner, opposite corner, height)
 function boxTarget() { return tool === 'boxerase' || tool === 'select' ? (hover && (hover.hit || hover.place)) : (hover && hover.place); }
 function doBox(a, b) {
   const batch = [];
@@ -480,11 +481,9 @@ function figCells(kind, lo, hi, o) {
   }
   return out;
 }
-// Box spanned by two corners; if a height is typed in, it replaces the box's vertical size (starting at its lowest layer).
+// Box spanned by two corners (the figure uses the same 3 clicks as the box tools: corner, opposite corner, height).
 function figBox(a, b) {
-  const lo = [0, 1, 2].map(k => Math.min(a[k], b[k])), hi = [0, 1, 2].map(k => Math.max(a[k], b[k])), H = Math.floor(+$('#figH').value) || 0;
-  if (H > 0) hi[1] = Math.min(size.y - 1, lo[1] + H - 1);
-  return { lo, hi };
+  return { lo: [0, 1, 2].map(k => Math.min(a[k], b[k])), hi: [0, 1, 2].map(k => Math.max(a[k], b[k])) };
 }
 function doFigure(a, b) {
   const { lo, hi } = figBox(a, b), batch = [], v = curVal();
@@ -492,7 +491,7 @@ function doFigure(a, b) {
   commit(batch);
 }
 function updateFigPreview() {
-  const b = tool === 'figure' && boxA && boxTarget();
+  const b = tool === 'figure' && boxA && boxEnd;
   if (!b) { figPrev.visible = false; return; }
   const { lo, hi } = figBox(boxA, b);
   if ((hi[0] - lo[0] + 1) * (hi[1] - lo[1] + 1) * (hi[2] - lo[2] + 1) > 300000) { figPrev.visible = false; return; }
@@ -507,14 +506,14 @@ function refreshFigUI() {
   document.querySelectorAll('#figs [data-fig]').forEach(b => b.classList.toggle('on', tool === 'figure' && b.dataset.fig === curFig));
   document.querySelectorAll('#figMode [data-filled]').forEach(b => b.classList.toggle('on', (b.dataset.filled === '1') === figFilled));
   document.querySelectorAll('#figOr [data-or]').forEach(b => b.classList.toggle('on', b.dataset.or === figOrient));
-  $('#figHint').textContent = tool === 'figure' ? 'Click one corner, then the opposite corner of the box the figure should fit in. Esc cancels.' : '';
+  $('#figHint').textContent = tool === 'figure' ? 'Three clicks: one corner, the opposite corner, then the height. Esc cancels.' : '';
 }
 const toggleFigPanel = open => { $('#figPanel').style.display = open ? 'block' : 'none'; $('#bFig').setAttribute('aria-expanded', open ? 'true' : 'false'); refreshFigUI(); emit('figpanel', !!open); };
 $('#bFig').onclick = () => toggleFigPanel($('#figPanel').style.display !== 'block'); $('#figClose').onclick = () => toggleFigPanel(false);
 document.querySelectorAll('#figs [data-fig]').forEach(b => b.onclick = () => { curFig = b.dataset.fig; setTool('figure'); });
 document.querySelectorAll('#figMode [data-filled]').forEach(b => b.onclick = () => { figFilled = b.dataset.filled === '1'; refreshFigUI(); if (lastE) updateHover(lastE); });
 document.querySelectorAll('#figOr [data-or]').forEach(b => b.onclick = () => { figOrient = b.dataset.or; refreshFigUI(); if (lastE) updateHover(lastE); });
-$('#figT').oninput = $('#figH').oninput = () => { if (lastE) updateHover(lastE); }; $('#figFlip').onchange = () => { if (lastE) updateHover(lastE); };
+$('#figT').oninput = () => { if (lastE) updateHover(lastE); }; $('#figFlip').onchange = () => { if (lastE) updateHover(lastE); };
 /* ------------------------- selection / clipboard ------------------------- */
 let sel = null, clip = null, pasting = false, pasteAt = null;
 const selBox = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.12, depthWrite: false }));
@@ -770,6 +769,7 @@ function updateHover(e) {
   if (boxA && (tool === 'boxfill' || tool === 'boxerase' || tool === 'select' || tool === 'figure')) {
     let b = boxTarget();
     if (box3()) b = boxB ? [boxB[0], heightAt(e, boxB[0], boxB[2], boxA[1]), boxB[2]] : b && [b[0], boxA[1], b[2]];
+    boxEnd = b || null;
     if (b) {
       const lo = [0, 1, 2].map(k => Math.min(boxA[k], b[k])), hi = [0, 1, 2].map(k => Math.max(boxA[k], b[k]) + 1);
       boxPrev.visible = true;
@@ -777,7 +777,7 @@ function updateHover(e) {
       boxPrev.position.set((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2);
       $('#status').textContent += `  ·  ${hi[0] - lo[0]}×${hi[1] - lo[1]}×${hi[2] - lo[2]}`;
     }
-  } else boxPrev.visible = false;
+  } else { boxPrev.visible = false; boxEnd = null; }
   updateFigPreview();
   // Shift: the block under the cursor lights up as the line start; the line then follows the cursor.
   const lineTool = tool === 'place' || tool === 'erase';
@@ -818,7 +818,7 @@ cv.addEventListener('pointerdown', e => {
   else if (tool === 'selectcon') { if (hover.hit) selectConnected(idx(...hover.hit)); else setSel(null); }
   else if (tool === 'pick') { if (hover.hit) { const v = grid[idx(...hover.hit)]; selectMat(v & 255); setShape((v >> 8) & 15, (v >> 12) & 3); setTool('place'); } }
   else if (box3()) {   // 3 clicks: corner, opposite corner on the floor of the box, then height
-    if (boxA && boxB) { const top = [boxB[0], heightAt(e, boxB[0], boxB[2], boxA[1]), boxB[2]]; if (tool === 'select') setSel(boxA, top); else doBox(boxA, top); boxA = boxB = null; boxPrev.visible = false; }
+    if (boxA && boxB) { const top = [boxB[0], heightAt(e, boxB[0], boxB[2], boxA[1]), boxB[2]]; if (tool === 'select') setSel(boxA, top); else if (tool === 'figure') { doFigure(boxA, top); figPrev.visible = false; } else doBox(boxA, top); boxA = boxB = null; boxPrev.visible = false; }
     else { const t = boxTarget(); if (!t) return; if (!boxA) { boxA = t.slice(); boxB = null; } else boxB = [t[0], boxA[1], t[2]]; }
     updateHover(e);
   }
