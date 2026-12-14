@@ -68,7 +68,10 @@ h3:first-child{margin-top:0}
 #savesMenu i{display:block;padding:4px 6px;color:#a3aeba;font-size:12px;font-style:normal}
 #figPanel .tools button{font-size:12px;padding:3px 6px;min-height:28px}
 #cv{width:100%;height:100%;display:block;outline:0;touch-action:none}
-#bSaves{position:absolute;right:8px;top:8px;z-index:6;background:#1d2228e6}
+#bSaves,#bVer{position:absolute;top:8px;z-index:6;background:#1d2228e6}
+#verTag{position:absolute;right:218px;top:8px;z-index:6;height:27px;line-height:27px;padding:0 4px;font-size:12px;color:#c4cbd3}
+#bSaves{right:8px}
+#bVer{right:90px}
 #bFig{position:absolute;left:8px;top:8px;z-index:6;background:#1d2228e6}
 #status{position:absolute;left:104px;top:8px;background:#000a;padding:4px 8px;border-radius:5px;pointer-events:none}
 #helpModal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:10}
@@ -196,6 +199,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 
   <main id="view">
     <canvas id="cv" tabindex="0" aria-label="3D build area. Press ? for controls."></canvas>
+    <span id="verTag" title="Current version"></span><button id="bVer" title="Open the GitHub page to check for a newer version">Check for update</button>
     <button id="bSaves" aria-haspopup="true" aria-expanded="false" title="Open a build from the saves folder">Saves ▾</button>
     <button id="bFig" aria-haspopup="true" aria-expanded="false" aria-controls="figPanel" title="Open the figures menu">Figures ▾</button>
   <div id="figPanel" role="group" aria-label="Figures">

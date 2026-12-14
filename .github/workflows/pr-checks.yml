@@ -1,0 +1,37 @@
+name: PR checks
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  version-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Version must differ from main
+        run: |
+          new=$(node -p "require('./package.json').version")
+          old=$(git show origin/${{ github.base_ref }}:package.json | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).version")
+          echo "main: $old, this PR: $new"
+          if [ "$new" = "$old" ]; then
+            echo "::error::Version in package.json is still $old. Bump it, run npm run build and push again."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: index.html must be rebuilt
+        run: |
+          npm ci
+          npm run build
+          if ! git diff --quiet -- index.html; then
+            echo "::error::index.html is out of date. Run npm run build and commit it."
+            exit 1
+          fi
