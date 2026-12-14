@@ -9,64 +9,119 @@
 html,body{margin:0;height:100%;background:#14171b;color:#d8dde3;font:13px/1.35 system-ui,Segoe UI,sans-serif}
 #app{display:grid;grid-template-columns:230px 1fr 270px;grid-template-rows:auto 1fr;height:100%}
 header{grid-column:1/4;display:flex;gap:8px;align-items:center;padding:6px 10px;background:#1d2228;border-bottom:1px solid #2c333b;flex-wrap:wrap}
-header b{color:#7fd17a;font-size:15px}
+header h1{margin:0;color:#7fd17a;font-size:15px;font-weight:700}
 .sp{flex:1}
-input,select,button,textarea{font:inherit;color:inherit;background:#262d35;border:1px solid #38414b;border-radius:5px;padding:4px 8px}
+input,select,button,textarea{font:inherit;color:inherit;background:#262d35;border:1px solid #6b7886;border-radius:5px;padding:4px 8px}
+button,select,input[type=number],input[type=text],input:not([type]){min-height:26px}
+button{min-width:26px}
+:focus-visible{outline:2px solid #ffd24a;outline-offset:2px}
+#cv:focus,#cv:focus-visible{outline:none}
+label{display:inline-flex;align-items:center;gap:6px;min-height:24px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 input[type=number]{width:54px}
-input[type=range]{padding:0;width:100%}
-input[type=checkbox]{width:auto}
-button{cursor:pointer}
-button:hover{background:#313a44}
-button.on{background:#2f6b3a;border-color:#4a9a58}
-button:disabled{opacity:.35;cursor:not-allowed}
+input[type=range]{padding:0;width:100%;min-height:24px}
+input[type=checkbox]{width:18px;height:18px;padding:0}
+button{cursor:pointer;background:linear-gradient(#323232,#222);border:1px solid #454c55;border-radius:10px;box-shadow:inset 0 .5px 1px #ffffff26,inset 0 -1px 1.2px #12121290,0 2px 4px -1px #0d0d0d80}
+button:hover{background:linear-gradient(#3a3a3a,#2a2a2a)}
+button:active:not(:disabled){background:linear-gradient(#222,#2a2a2a);box-shadow:inset 0 1px 3px #000a,0 0 0 #0000}
+/* Material 3 selected state: secondary-container fill (tone 30) with on-secondary-container text (tone 90), tone-80 indicator bar */
+button.on{background:#3f4b39;color:#dae7cc;border-color:#3f4b39;box-shadow:inset 0 .5px 1px #ffffff26,inset 0 -3px 0 #b8c9a6,0 2px 4px -1px #0d0d0d80}
+button.on:hover{background:#485541}
+button:disabled{opacity:.45;cursor:not-allowed}
 aside{background:#1a1f25;overflow:auto;padding:8px;border-right:1px solid #2c333b}
 #right{border-right:0;border-left:1px solid #2c333b}
 #app.hideL{grid-template-columns:0 1fr 270px}#app.hideR{grid-template-columns:230px 1fr 0}#app.hideL.hideR{grid-template-columns:0 1fr 0}
 aside{min-width:0}
 #app.hideL #left,#app.hideR #right{visibility:hidden;padding:0;border:0;overflow:hidden}
-h3{margin:12px 0 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8d98a5}
+h3{margin:12px 0 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#a3aeba}
 h3:first-child{margin-top:0}
 .tools{display:grid;grid-template-columns:1fr 1fr;gap:4px}
 .tools button{text-align:left}
-#shapes button{font-size:12px;padding:3px 6px}
+#shapes button{font-size:12px;padding:3px 6px;min-height:26px}
 .pal{display:grid;grid-template-columns:1fr;gap:3px}
 .pal button{display:flex;align-items:center;gap:8px;text-align:left;padding:3px 6px}
-.pal button.on{outline:2px solid #7fd17a}
+.pal button.on{outline:2px solid #b8c9a6;outline-offset:-1px}
 .sw{width:16px;height:16px;border-radius:3px;border:1px solid #0006;flex:none}
-.cat{font-size:10px;color:#7c8794;margin:6px 0 2px}
+.cat{font-size:11px;color:#a3aeba;margin:6px 0 2px}
 #view{position:relative;min-width:0;min-height:0}
-#figPanel{position:absolute;left:8px;top:44px;width:236px;max-height:calc(100% - 100px);overflow:auto;background:#1d2228f2;border:1px solid #38414b;border-radius:8px;padding:8px;display:none;z-index:5}
+#figPanel{position:absolute;left:8px;top:44px;width:250px;max-height:calc(100% - 100px);overflow:auto;background:#fff;color:#1b1b1b;border-radius:14px;padding:0;display:none;z-index:5;box-shadow:0 6px 24px #0008}
+#figPanel .fh{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid #e6e8eb}
+#figPanel .fh b{font-size:13px}
+#figPanel .fs{padding:10px 12px;border-bottom:1px solid #e6e8eb}
+#figPanel .fs:last-child{border-bottom:0}
+#figPanel h3{margin:0 0 6px;color:#5b6470}
+#figPanel .note{color:#5b6470}
+#figPanel button{background:#f1f2f4;color:#1b1b1b;border:1px solid #c9ced4;border-radius:8px;box-shadow:none}
+#figPanel button:hover{background:#e6e9ed}
+#figPanel button.on:hover{background:#cfdfc0}
+#figPanel button.on{background:#d9e7cb;border-color:#d9e7cb;box-shadow:inset 0 -3px 0 #4a6a3a;color:#131f0d}
+#figPanel .fl{display:grid;grid-template-columns:1fr 84px;align-items:center;gap:8px;margin:6px 0;color:#3a424c}
+#figPanel input[type=number]{width:100%;background:#f1f2f4;color:#111;border:1px solid #8c939c;border-radius:8px}
+#figPanel label{color:#3a424c}
+#figPanel :focus-visible{outline-color:#2b7de9}
 #savesMenu{position:fixed;min-width:220px;max-height:60vh;overflow:auto;background:#1d2228f2;border:1px solid #38414b;border-radius:8px;padding:6px;display:none;z-index:20}
 #savesMenu .sv{display:flex;gap:4px;margin:2px 0}
 #savesMenu .sv button{margin:0}
 #savesMenu .sv button:first-child{flex:1;text-align:left}
-#savesMenu .del{padding:2px 8px}
+#savesMenu .del{padding:2px 8px;min-height:26px}
 #savesMenu .del:hover{background:#6b2a2a}
-#savesMenu i{display:block;padding:4px 6px;color:#8a95a1;font-size:12px;font-style:normal}
-#figPanel .tools button{font-size:12px;padding:3px 6px}
+#savesMenu i{display:block;padding:4px 6px;color:#a3aeba;font-size:12px;font-style:normal}
+#figPanel .tools button{font-size:12px;padding:3px 6px;min-height:28px}
 #cv{width:100%;height:100%;display:block;outline:0;touch-action:none}
 #bSaves{position:absolute;right:8px;top:8px;z-index:6;background:#1d2228e6}
 #bFig{position:absolute;left:8px;top:8px;z-index:6;background:#1d2228e6}
 #status{position:absolute;left:104px;top:8px;background:#000a;padding:4px 8px;border-radius:5px;pointer-events:none}
-#help{position:absolute;left:8px;bottom:8px;background:#000a;padding:4px 8px;border-radius:5px;pointer-events:none;color:#aab4be;font-size:12px}
+#helpModal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:10}
+#helpModal .box{background:#1d2228;border:1px solid #6b7886;border-radius:8px;padding:14px;width:min(820px,94vw);max-height:90vh;overflow:auto;display:flex;flex-direction:column;gap:8px}
+#helpModal dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0 0 6px}
+#helpModal dt{font-weight:600;color:#e8ecf0}
+#helpModal dd{margin:0;color:#c3ccd5}
+#helpModal h3{margin:10px 0 4px}
+#helpModal kbd{background:#262d35;border:1px solid #6b7886;border-radius:4px;padding:0 5px;font:12px Consolas,monospace}
 table{width:100%;border-collapse:collapse}
 td{padding:2px 4px;border-bottom:1px solid #262d35}
 td.n{text-align:right;font-variant-numeric:tabular-nums}
-.note{color:#8d98a5;font-size:11px;margin-top:6px}
+.note{color:#a3aeba;font-size:12px;margin-top:6px}
 .row{display:flex;gap:6px;align-items:center;margin:4px 0}
 #modal,#shareModal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:10}
 #modal .box,#shareModal .box{background:#1d2228;border:1px solid #38414b;border-radius:8px;padding:14px;width:min(760px,92vw);max-height:90vh;display:flex;flex-direction:column;gap:8px}
 #shareModal textarea{height:16vh;font-family:Consolas,monospace;font-size:12px;width:100%;word-break:break-all}
 #modal textarea,#shareModal textarea{resize:none}
 #shMine{transition:background-color .6s ease-out,border-color .6s ease-out}
+@media (prefers-reduced-motion:reduce){#shMine{transition:none}}
 #shMine.flash{background:#2f6b3a;border-color:#8fe08a;transition:none}
 #modal textarea{height:50vh;font-family:Consolas,monospace;font-size:12px;width:100%;white-space:pre}
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#2f6b3a;padding:8px 14px;border-radius:6px;display:none;z-index:20}
 #toast.err{background:#8a3030}
+[hidden]{display:none!important}
+#tourDim{position:fixed;inset:0;width:100%;height:100%;z-index:23;pointer-events:none}
+#tourRing{position:fixed;z-index:24;pointer-events:none;border-radius:10px;box-shadow:0 0 0 2px #b8c9a6;transition:left .2s,top .2s,width .2s,height .2s}
+@media (prefers-reduced-motion:reduce){#tourRing{transition:none}}
+#tourCard{position:fixed;z-index:25;width:min(340px,calc(100vw - 16px));background:#fff;color:#1b1b1b;border-radius:14px;box-shadow:0 8px 28px #000a;padding:0;overflow:hidden}
+#tourCard .th{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-bottom:1px solid #e6e8eb;font-size:12px;color:#5b6470}
+#tourBarWrap{height:4px;background:#e6e8eb}
+#tourBar{height:100%;background:#4a6a3a;transition:width .2s}
+#tourCard .tb{padding:12px 14px}
+#tourTitle{margin:0 0 6px;font-size:16px}
+#tourTitle:focus-visible{outline:2px solid #2b7de9;outline-offset:2px}
+#tourText{margin:0;color:#2c333a;font-size:13px;line-height:1.45}
+#tourGoal{margin:8px 0 0;padding:6px 8px;background:#f1f2f4;border-radius:8px;font-weight:600;color:#2c333a}
+#tourCard .tf{display:flex;align-items:center;gap:6px;padding:8px 12px 12px}
+#tourCard button{background:#f1f2f4;color:#1b1b1b;border:1px solid #c9ced4;border-radius:8px;box-shadow:none}
+#tourCard button:hover:not(:disabled){background:#e6e9ed}
+#tourCard button#tourNext{background:#3f4b39;color:#dae7cc;border-color:#3f4b39;font-weight:600}
+#tourCard button#tourNext:hover{background:#485541}
+#tourCard :focus-visible{outline-color:#2b7de9}
+#tourProg{flex:1;font-size:12px;color:#5b6470}
+#tourOffer{position:fixed;z-index:25;left:50%;bottom:18px;transform:translateX(-50%);width:min(420px,calc(100vw - 16px));background:#fff;color:#1b1b1b;border-radius:14px;box-shadow:0 8px 28px #000a;padding:12px 14px}
+#tourOffer p{margin:0 0 8px;font-size:13px}
+#tourOffer button{background:#f1f2f4;color:#1b1b1b;border:1px solid #c9ced4;border-radius:8px;box-shadow:none}
+#tourOffer button.pri{background:#3f4b39;color:#dae7cc;border-color:#3f4b39;font-weight:600}
+#tourOffer :focus-visible{outline-color:#2b7de9}
 #print{display:none;background:#fff;color:#000}
 @media print{
   body.printing{background:#fff;overflow:visible;height:auto}
-  body.printing #app,body.printing #modal,body.printing #shareModal,body.printing #toast{display:none!important}
+  body.printing #tourDim,body.printing #tourCard,body.printing #tourRing,body.printing #tourOffer,body.printing #app,body.printing #modal,body.printing #shareModal,body.printing #helpModal,body.printing #toast{display:none!important}
   body.printing #print{display:block}
   #print .pl{page-break-after:always;padding:10px}
   #print canvas{max-width:100%}
@@ -78,92 +133,98 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 <div id="savesMenu"></div>
 <div id="app">
   <header>
-    <button id="tgL" class="on" title="Show/hide the tools panel (Tab)">☰ Tools</button>
-    <b>Eco Planner</b>
-    <input id="pname" value="Untitled build" style="width:160px">
-    <span>Size</span>
+    <button id="tgL" class="on" aria-controls="left" title="Show/hide the tools panel (comma key)">☰ Tools</button>
+    <h1>Eco Planner</h1>
+    <input id="pname" aria-label="Project name" value="Untitled build" style="width:160px">
+    <label for="preset">Size</label>
     <select id="preset">
       <option value="medium">Medium 32×32×32</option>
       <option value="large">Large 64×48×64</option>
       <option value="huge">Huge 128×64×128</option>
       <option value="custom">Custom</option>
     </select>
-    <input type="number" id="sx" min="1" max="256"> ×
-    <input type="number" id="sy" min="1" max="256"> ×
-    <input type="number" id="sz" min="1" max="256">
-    <button id="applysize">Resize</button>
+    <input type="number" id="sx" aria-label="Width (X)" min="1" max="256"> ×
+    <input type="number" id="sy" aria-label="Height (Y)" min="1" max="256"> ×
+    <input type="number" id="sz" aria-label="Depth (Z)" min="1" max="256">
+    <button id="applysize" title="Apply the build size">Resize</button>
     <span class="sp"></span>
-    <button id="bNew">New</button>
+    <button id="bNew" title="Start a new empty build">New</button>
     <button id="bSave" title="Save to the saves folder (Ctrl+S)">Save</button>
     <button id="bImport" title="Open a saved build file">Open…</button>
-    <button id="bExport">Export file</button>
-    <button id="bShare">Share code</button>
-    <button id="tgR" class="on" title="Show/hide the shopping list panel (Shift+Tab)">Lists ☰</button>
+    <button id="bExport" title="Export the build as a file">Export file</button>
+    <button id="bShare" aria-haspopup="dialog">Share code</button>
+    <button id="bHelp" aria-haspopup="dialog" title="Controls and shortcuts (?)">? Help</button>
+    <button id="tgR" class="on" aria-controls="right" title="Show/hide the shopping list panel (period key)">Lists ☰</button>
     <input type="file" id="file" accept=".json,application/json" hidden>
   </header>
 
-  <aside id="left">
+  <aside id="left" aria-label="Tools and blocks">
     <h3>Tools</h3>
     <div class="tools" id="tools">
-      <button data-tool="place" class="on">1 Place</button>
+      <button data-tool="place" class="on" title="Place blocks (1)">1 Place</button>
       <button data-tool="selectcon" title="Click a block to select the whole connected structure">2 Select</button>
-      <button data-tool="erase">3 Erase</button>
-      <button data-tool="pick">4 Pick</button>
-      <button data-tool="boxerase">5 Box erase</button>
+      <button data-tool="erase" title="Erase blocks (3)">3 Erase</button>
+      <button data-tool="pick" title="Take the material, shape and rotation of a block (4)">4 Pick</button>
+      <button data-tool="boxerase" title="Click a corner, the opposite corner, then set the height (3 clicks)">5 Box erase</button>
       <button data-tool="select" style="grid-column:1/-1" title="Click a corner, the opposite corner, then set the height (3 clicks)">6 Select with box</button>
-      <button id="bUndo">Undo</button>
-      <button id="bRedo">Redo</button>
+      <button id="bUndo" title="Undo (Ctrl+Z)">Undo</button>
+      <button id="bRedo" title="Redo (Ctrl+Y)">Redo</button>
     </div>
 
     <h3>Selection</h3>
-    <div class="note" id="selInfo" style="margin:0 0 4px"></div>
+    <div class="note" id="selInfo" role="status" style="margin:0 0 4px"></div>
     <div class="tools">
       <button id="bCopy" title="Ctrl+C">Copy</button><button id="bCut" title="Ctrl+X">Cut</button>
       <button id="bPaste" title="Ctrl+V">Paste</button><button id="bDel" title="Delete">Delete</button>
-      <button id="bFlipX" title="Roll the selection 90° left/right, contents included">Flip ↔</button><button id="bFlipZ" title="Roll the selection 90° up/down, contents included">Flip ↕</button>
+      <button id="bFlipX" title="Roll the selection 90° left/right, contents included (← →)">Flip ↔</button><button id="bFlipZ" title="Roll the selection 90° up/down, contents included (↑ ↓)">Flip ↕</button>
       <button id="bRot90" title="Rotate 90 degrees">Rotate 90°</button><button id="bSelClear" title="Esc">Deselect</button>
     </div>
 
     <h3>Layer</h3>
-    <div class="row"><button id="lDn">▼</button><input type="range" id="layer" min="0" max="31" value="0"><button id="lUp">▲</button></div>
-    <div class="row"><span id="layerTxt">Layer 0</span></div>
+    <div class="row"><button id="lDn" aria-label="Layer down" title="Layer down ([)">▼</button><input type="range" id="layer" aria-label="Layer" min="0" max="31" value="0"><button id="lUp" aria-label="Layer up" title="Layer up (])">▲</button></div>
+    <div class="row"><span id="layerTxt" role="status">Layer 0</span></div>
     <div class="row"><label><input type="checkbox" id="slice"> Hide layers above</label></div>
     <div class="row"><label><input type="checkbox" id="sliceLow"> Hide layers below</label></div>
 
     <h3>Shape</h3>
     <div class="tools" id="shapes"></div>
-    <div class="row"><button id="bRot">Rotate (R)</button><span id="rotTxt"></span></div>
+    <div class="row"><button id="bRot" title="Rotate the shape (R)">Rotate (R)</button><span id="rotTxt"></span></div>
 
     <h3>Blocks</h3>
     <div class="pal" id="pal"></div>
   </aside>
 
   <main id="view">
-    <canvas id="cv" tabindex="0"></canvas>
-    <button id="bSaves" title="Open a build from the saves folder">Saves ▾</button>
-    <button id="bFig" title="Open the figures menu">Figures ▾</button>
-  <div id="figPanel">
-    <div class="row" style="justify-content:space-between;margin-top:0"><h3 style="margin:0">Figures</h3><button id="figClose" title="Close">✕</button></div>
-    <div class="tools" id="figs">
-      <button data-fig="rect">Rectangle</button><button data-fig="ellipse">Circle / ellipse</button>
-      <button data-fig="sphere">Sphere</button><button data-fig="dome">Dome</button>
-      <button data-fig="cylinder">Cylinder</button><button data-fig="cone">Cone</button>
-      <button data-fig="pyramid">Pyramid</button>
+    <canvas id="cv" tabindex="0" aria-label="3D build area. Press ? for controls."></canvas>
+    <button id="bSaves" aria-haspopup="true" aria-expanded="false" title="Open a build from the saves folder">Saves ▾</button>
+    <button id="bFig" aria-haspopup="true" aria-expanded="false" aria-controls="figPanel" title="Open the figures menu">Figures ▾</button>
+  <div id="figPanel" role="group" aria-label="Figures">
+    <div class="fh"><b>Figures</b><button id="figClose" aria-label="Close figures" title="Close (Esc)">✕</button></div>
+    <div class="fs">
+      <h3>Shape</h3>
+      <div class="tools" id="figs">
+        <button data-fig="rect">Rectangle</button><button data-fig="ellipse">Circle / ellipse</button>
+        <button data-fig="sphere">Sphere</button><button data-fig="dome">Dome</button>
+        <button data-fig="cylinder">Cylinder</button><button data-fig="cone">Cone</button>
+        <button data-fig="pyramid">Pyramid</button>
+      </div>
     </div>
-    <div class="tools" id="figMode" style="margin-top:4px"><button data-filled="1" class="on">Filled</button><button data-filled="0">Outline</button></div>
-    <div class="row"><span>Outline thickness</span><input type="number" id="figT" min="1" max="32" value="1"></div>
-    <div class="row"><span>Height (blocks)</span><input type="number" id="figH" min="0" max="256" placeholder="box" title="Empty or 0 = use the height of the dragged box"></div>
-    <div class="note" style="margin:2px 0">Flat figures lie:</div>
-    <div class="tools" id="figOr"><button data-or="floor" class="on">Floor</button><button data-or="wallz" title="Vertical, facing front/back">Wall ↔</button><button data-or="wallx" title="Vertical, facing left/right">Wall ↕</button></div>
-    <div class="row"><label><input type="checkbox" id="figFlip"> Upside-down (dome, cone, pyramid)</label></div>
-    <div class="note" id="figHint" style="margin:0"></div>
-
+    <div class="fs">
+      <h3>Style</h3>
+      <div class="tools" id="figMode"><button data-filled="1" class="on">Filled</button><button data-filled="0">Outline</button></div>
+      <label class="fl" for="figT"><span>Outline thickness</span><input type="number" id="figT" min="1" max="32" value="1"></label>
+    </div>
+    <div class="fs">
+      <h3>Flat figures lie</h3>
+      <div class="tools" id="figOr"><button data-or="floor" class="on">Floor</button><button data-or="wallz" title="Vertical, facing front/back">Wall ↔</button><button data-or="wallx" title="Vertical, facing left/right">Wall ↕</button></div>
+      <div class="row"><label><input type="checkbox" id="figFlip"> Upside-down (dome, cone, pyramid)</label></div>
+      <div class="note" id="figHint" role="status" style="margin:0"></div>
+    </div>
   </div>
-    <div id="status">–</div>
-    <div id="help">Left: use tool · W/A/S/D: move · Q/E: down/up · Right drag: orbit · Middle drag: pan · Wheel: zoom · [ ] layer · R rotate · T next shape · Hold Shift: block under cursor lights up as line start, line follows cursor, click to place it (hold Alt: axis-locked) · 2 / 6 select, Ctrl+C/X/V copy/cut/paste (Esc ends paste) · Ctrl+Z/Y undo/redo · F focus · Tab / Shift+Tab: hide left / right panel · Esc cancel box</div>
+    <div id="status" aria-hidden="true">–</div>
   </main>
 
-  <aside id="right">
+  <aside id="right" aria-label="Shopping list">
     <h3>Shopping list (blocks)</h3>
     <table id="shop"></table>
     <div class="row"><button id="bCopyShop">Copy as text</button></div>
@@ -173,26 +234,66 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
     <div class="row"><button id="bCopyRaw">Copy as text</button></div>
     <h3>Intermediate items to craft</h3>
     <table id="mid"></table>
-    <div class="note" id="dataNote"></div>
   </aside>
 </div>
 
 <div id="print"></div>
-<div id="modal"><div class="box">
+<div id="modal"><div class="box" role="dialog" aria-modal="true" aria-labelledby="mTitle">
   <b id="mTitle"></b>
   <div class="note" id="mHelp"></div>
-  <textarea id="mText" spellcheck="false"></textarea>
+  <textarea id="mText" aria-labelledby="mTitle" spellcheck="false"></textarea>
   <div class="row"><button id="mOk"></button><button id="mAlt" style="display:none"></button><span class="sp"></span><button id="mClose">Close</button></div>
 </div></div>
-<div id="shareModal"><div class="box">
-  <b>Your share code</b>
-  <textarea id="shMine" readonly spellcheck="false" onfocus="this.select()"></textarea>
+<div id="shareModal"><div class="box" role="dialog" aria-modal="true" aria-labelledby="shTitle">
+  <b id="shTitle">Your share code</b>
+  <textarea id="shMine" aria-labelledby="shTitle" readonly spellcheck="false" onfocus="this.select()"></textarea>
   <div class="row"><button id="shCopy">Copy code</button></div>
-  <b>Shared code</b>
-  <textarea id="shTheirs" spellcheck="false" placeholder="Paste a share code…"></textarea>
+  <b id="shTheirsTitle">Shared code</b>
+  <textarea id="shTheirs" aria-labelledby="shTheirsTitle" spellcheck="false" placeholder="Paste a share code…"></textarea>
   <div class="row"><button id="shSaveLoad" title="Saves the current project to the saves folder first">Save current project &amp; load</button><button id="shLoad">Load (discard current)</button><span class="sp"></span><button id="shClose">Close</button></div>
 </div></div>
-<div id="toast"></div>
+<div id="helpModal"><div class="box" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+  <b id="helpTitle">Controls and shortcuts</b>
+  <div class="note" style="margin:0">Single-key shortcuts work while the 3D build area has focus (click it, or Tab to it). Ctrl shortcuts work anywhere outside text fields.</div>
+  <h3>Camera</h3>
+  <dl><dt><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></dt><dd>Move</dd>
+  <dt><kbd>Q</kbd> / <kbd>E</kbd></dt><dd>Down / up</dd>
+  <dt>Right drag</dt><dd>Orbit</dd><dt>Middle drag</dt><dd>Pan</dd><dt>Wheel</dt><dd>Zoom</dd>
+  <dt><kbd>F</kbd></dt><dd>Focus the build</dd></dl>
+  <h3>Building</h3>
+  <dl><dt>Left click / drag</dt><dd>Use the current tool</dd>
+  <dt><kbd>1</kbd>–<kbd>6</kbd></dt><dd>Place, Select structure, Erase, Pick, Box erase, Select with box</dd>
+  <dt><kbd>Shift</kbd> + click</dt><dd>Line: the block under the cursor lights up as the start, click to place (hold <kbd>Alt</kbd> to lock the axis)</dd>
+  <dt><kbd>R</kbd> / <kbd>T</kbd></dt><dd>Rotate shape / next shape (<kbd>Shift</kbd> reverses)</dd>
+  <dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Layer down / up (also Page Down / Page Up)</dd>
+  <dt>Box tools</dt><dd>3 clicks: one corner, the opposite corner, then the height</dd></dl>
+  <h3>Selection</h3>
+  <dl><dt><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>X</kbd> / <kbd>V</kbd></dt><dd>Copy / cut / paste (<kbd>Esc</kbd> ends paste)</dd>
+  <dt>Arrow keys</dt><dd>Roll the selection or paste preview</dd>
+  <dt><kbd>R</kbd></dt><dd>Rotate the selection</dd>
+  <dt><kbd>Delete</kbd></dt><dd>Delete the selection</dd>
+  <dt><kbd>Esc</kbd></dt><dd>Cancel box or deselect</dd></dl>
+  <h3>General</h3>
+  <dl><dt><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></dt><dd>Undo / redo</dd>
+  <dt><kbd>Ctrl</kbd>+<kbd>S</kbd></dt><dd>Save</dd>
+  <dt><kbd>,</kbd> / <kbd>.</kbd></dt><dd>Hide or show the tools panel / shopping list panel</dd>
+  <dt><kbd>?</kbd></dt><dd>Open this help</dd></dl>
+  <div class="row"><button id="bTour">Start tutorial</button><span class="sp"></span><button id="helpClose">Close</button></div>
+</div></div>
+<svg id="tourDim" aria-hidden="true" hidden><defs><mask id="tourMask"><rect width="100%" height="100%" fill="#fff"/><g id="tourCuts" fill="#000"></g></mask></defs><rect width="100%" height="100%" fill="#000a" mask="url(#tourMask)"/></svg>
+<div id="tourRing" hidden></div>
+<div id="tourCard" role="dialog" aria-labelledby="tourTitle" aria-describedby="tourText" hidden>
+  <div class="th"><span id="tourPhase"></span><button id="tourExit" title="Exit the tutorial (Esc)">Exit tour</button></div>
+  <div id="tourBarWrap" aria-hidden="true"><div id="tourBar"></div></div>
+  <div class="tb"><h2 id="tourTitle" tabindex="-1"></h2><p id="tourText"></p><p id="tourGoal" hidden></p></div>
+  <div class="tf"><span id="tourProg"></span><button id="tourBack">Back</button><button id="tourSkip" title="Skip this step">Skip step</button><button id="tourNext">Next</button></div>
+  <div id="tourLive" class="sr" role="status" aria-live="polite"></div>
+</div>
+<div id="tourOffer" role="region" aria-label="Tutorial" hidden>
+  <p><b>New here?</b> Take a short tour of the planner. It uses a practice build, so your project stays safe.</p>
+  <div class="row"><button id="tourOfferStart" class="pri">Start tour</button><button id="tourOfferNo">No thanks</button></div>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
 
 <script>/*__BUNDLE__*/</script>
 </body>
