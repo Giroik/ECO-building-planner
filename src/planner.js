@@ -1188,6 +1188,17 @@ $('#shCopy').onclick = () => {
   copyText($('#shMine').value);
   const f = $('#shMine'); f.classList.add('flash'); setTimeout(() => f.classList.remove('flash'), 150);
 };
+$('#shTxt').onclick = async () => {
+  const name = ($('#pname').value || 'build').replace(/[^\w\- ]+/g, '_') + '.share.txt', text = $('#shMine').value;
+  if (!window.showSaveFilePicker) {   // browsers without a save dialog: normal download
+    const l = document.createElement('a'); l.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+    l.download = name; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 1000); return;
+  }
+  try {   // Save-as dialog: choose folder and file name
+    const fh = await showSaveFilePicker({ suggestedName: name, id: 'ecoshare', types: [{ description: 'Text file', accept: { 'text/plain': ['.txt'] } }] });
+    const w = await fh.createWritable(); await w.write(text); await w.close(); toast('Saved ' + fh.name);
+  } catch (err) { if (err.name !== 'AbortError') toast('Download failed: ' + err.message, true); }
+};
 async function loadTheirs(saveFirst) {
   const t = $('#shTheirs').value.trim(); if (!t) return toast('Paste a share code first', true);
   let o; try { o = await readCode(t); } catch (err) { return toast(err.message, true); }
