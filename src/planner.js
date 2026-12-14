@@ -858,14 +858,104 @@ function download(name, text) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
   a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-$('#bExport').onclick = () => download(($('#pname').value || 'build').replace(/[^\w\- ]+/g, '_') + '.ecoplan.json', JSON.stringify(serialize()));
-$('#bImport').onclick = () => $('#file').click();
+$('#bExport').onclick = async () => {
+  const name = ($('#pname').value || 'build').replace(/[^\w\- ]+/g, '_') + '.ecoplan.json', text = JSON.stringify(serialize());
+  if (!window.showSaveFilePicker) return download(name, text);
+  try {   // Save-as dialog: choose folder and file name
+    const fh = await showSaveFilePicker({ suggestedName: name, id: 'ecoexport', types: [{ description: 'Eco Planner build', accept: { 'application/json': ['.json'] } }] });
+    const w = await fh.createWritable(); await w.write(text); await w.close(); toast('Exported ' + fh.name);
+  } catch (err) { if (err.name !== 'AbortError') toast('Export failed: ' + err.message, true); }
+};
+/* Save to a "saves" folder (File System Access API; falls back to a download). Updates the file if it changed, else creates it. */
+const idb = (mode, fn) => new Promise((res, rej) => {
+  const o = indexedDB.open('ecoplanner', 1); o.onupgradeneeded = () => o.result.createObjectStore('kv');
+  o.onerror = () => rej(o.error);
+  o.onsuccess = () => { const r = fn(o.result.transaction('kv', mode).objectStore('kv')); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); };
+});
+async function savesDir() {
+  let h = null; try { h = await idb('readonly', st => st.get('savesDir')); } catch {}
+  const prev = h;
+  if (h && (await h.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await h.requestPermission({ mode: 'readwrite' })) !== 'granted') h = null;
+  if (!h) {
+    toast('Pick your project folder (or its "saves" folder)');
+    h = await showDirectoryPicker({ id: 'ecosaves', mode: 'readwrite', startIn: prev || 'documents' });
+    if (h.name.toLowerCase() !== 'saves') h = await h.getDirectoryHandle('saves', { create: true });
+    try { await idb('readwrite', st => st.put(h, 'savesDir')); } catch {}
+  }
+  return h;
+}
+async function saveToFolder() {
+  const name = ($('#pname').value || 'build').replace(/[^\w\- ]+/g, '_') + '.ecoplan.json', text = JSON.stringify(serialize());
+  if (!window.showDirectoryPicker) { download(name, text); toast('Saved (downloaded ' + name + ')'); return true; }
+  try {
+    const dir = await savesDir(); let old = null;
+    try { old = await (await (await dir.getFileHandle(name)).getFile()).text(); } catch {}
+    if (old === text) { toast('Already up to date: saves/' + name); return true; }
+    const w = await (await dir.getFileHandle(name, { create: true })).createWritable(); await w.write(text); await w.close();
+    toast((old === null ? 'Created saves/' : 'Updated saves/') + name); return true;
+  } catch (err) { if (err.name !== 'AbortError') toast('Save failed: ' + err.message, true); return false; }
+}
+$('#bSave').onclick = saveToFolder;
+addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyS') { e.preventDefault(); saveToFolder(); } });
+/* Saves menu: list builds in the saves folder */
+const savesMenu = $('#savesMenu');
+const hideSaves = () => { savesMenu.style.display = 'none'; $('#bSaves').classList.remove('on'); };
+$('#bSaves').onclick = async () => {
+  if (savesMenu.style.display === 'block') return hideSaves();
+  if (!window.showDirectoryPicker) return toast('Needs Chrome or Edge; use Open… instead', true);
+  try {
+    const dir = await savesDir(), files = [];
+    for await (const [n, h] of dir.entries()) if (h.kind === 'file' && n.endsWith('.json')) files.push([n, h]);
+    files.sort((a, b) => a[0].localeCompare(b[0]));
+    savesMenu.innerHTML = '';
+    if (!files.length) savesMenu.innerHTML = '<i>No saves yet. Press Save first.</i>';
+    for (const [n, h] of files) {
+      const row = document.createElement('div'); row.className = 'sv';
+      const b = document.createElement('button'); b.textContent = n.replace(/\.ecoplan\.json$|\.json$/, '');
+      b.onclick = async () => { try { deserialize(JSON.parse(await (await h.getFile()).text())); toast('Opened ' + b.textContent); } catch (err) { toast(err.message, true); } hideSaves(); };
+      const d = document.createElement('button'); d.textContent = '🗑'; d.title = 'Delete this save'; d.className = 'del';
+      d.onclick = async () => {
+        if (!confirm('Delete "' + b.textContent + '" from the saves folder? This cannot be undone.')) return;
+        try { await dir.removeEntry(n); row.remove(); toast('Deleted ' + b.textContent); if (!savesMenu.children.length) savesMenu.innerHTML = '<i>No saves yet. Press Save first.</i>'; }
+        catch (err) { toast('Delete failed: ' + err.message, true); }
+      };
+      row.append(b, d); savesMenu.appendChild(row);
+    }
+    const r = $('#bSaves').getBoundingClientRect();
+    savesMenu.style.top = r.bottom + 4 + 'px'; savesMenu.style.left = Math.max(4, Math.min(r.right - 230, innerWidth - 234)) + 'px';
+    savesMenu.style.display = 'block'; $('#bSaves').classList.add('on');
+  } catch (err) { if (err.name !== 'AbortError') toast(err.message, true); }
+};
+addEventListener('mousedown', e => { if (!e.target.closest('#savesMenu, #bSaves')) hideSaves(); });
+addEventListener('keydown', e => { if (e.key === 'Escape') hideSaves(); });
+$('#bImport').onclick = async () => {
+  if (!window.showOpenFilePicker) return $('#file').click();
+  try {
+    let h; try { h = await idb('readonly', st => st.get('savesDir')); } catch {}
+    const [fh] = await showOpenFilePicker({ id: 'ecosaves', startIn: h || 'documents', types: [{ description: 'Eco Planner build', accept: { 'application/json': ['.json'] } }] });
+    deserialize(JSON.parse(await (await fh.getFile()).text())); toast('Opened');
+  } catch (err) { if (err.name !== 'AbortError') toast(err.message, true); }
+};
 $('#file').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   try { deserialize(JSON.parse(await f.text())); toast('Imported'); } catch (err) { toast(err.message, true); }
   e.target.value = '';
 };
-$('#bNew').onclick = () => { if (grid.some(v => v) && !confirm('Clear the current build?')) return; grid.fill(0); undoS = []; redoS = []; dirty = true; };
+async function freeUntitled() {   // first unused "Untitled N" (fills gaps) among files in the saves folder
+  const used = new Set();
+  try {
+    const h = await idb('readonly', st => st.get('savesDir'));
+    if (h && (await h.queryPermission({ mode: 'readwrite' })) === 'granted')
+      for await (const [n] of h.entries()) { const m = /^Untitled (\d+)\.ecoplan\.json$/i.exec(n); if (m) used.add(+m[1]); }
+  } catch {}
+  let n = 1; while (used.has(n)) n++;
+  return 'Untitled ' + n;
+}
+$('#bNew').onclick = async () => {
+  if (grid.some(v => v) && !confirm('Clear the current build?')) return;
+  grid.fill(0); undoS = []; redoS = []; dirty = true;
+  $('#pname').value = await freeUntitled(); scheduleSave();
+};
 
 /* share code */
 const b64 = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
@@ -895,13 +985,23 @@ $('#mClose').onclick = closeModal;
 $('#modal').onclick = e => { if (e.target.id === 'modal') closeModal(); };
 
 $('#bShare').onclick = async () => {
-  const code = await makeCode();
-  openModal({
-    title: 'Share code', help: 'Copy this code and send it to a friend. To load someone else\'s build, paste their code here and press Load.',
-    text: code, ok: 'Copy code', onOk: t => copyText(t), alt: 'Load from code',
-    onAlt: async t => { try { deserialize(await readCode(t)); closeModal(); toast('Loaded'); } catch (err) { toast(err.message, true); } }
-  });
+  $('#shMine').value = await makeCode(); $('#shTheirs').value = ''; $('#shareModal').style.display = 'flex';
 };
+const closeShare = () => $('#shareModal').style.display = 'none';
+$('#shClose').onclick = closeShare;
+$('#shareModal').onclick = e => { if (e.target.id === 'shareModal') closeShare(); };
+$('#shCopy').onclick = () => {
+  copyText($('#shMine').value);
+  const f = $('#shMine'); f.classList.add('flash'); setTimeout(() => f.classList.remove('flash'), 150);
+};
+async function loadTheirs(saveFirst) {
+  const t = $('#shTheirs').value.trim(); if (!t) return toast('Paste a share code first', true);
+  let o; try { o = await readCode(t); } catch (err) { return toast(err.message, true); }
+  if (saveFirst && !(await saveToFolder())) return;   // keep the current project if saving failed
+  try { deserialize(o); closeShare(); toast('Loaded'); } catch (err) { toast(err.message, true); }
+}
+$('#shLoad').onclick = () => loadTheirs(false);
+$('#shSaveLoad').onclick = () => loadTheirs(true);
 
 /* data editor */
 function applyData(nd) {
@@ -915,13 +1015,13 @@ function applyData(nd) {
   store.set('ecoplanner.data', JSON.stringify(data));
   makeThreeMats(); buildPalette(); dirty = true;
 }
-$('#bData').onclick = () => openModal({
+$('#bData')?.addEventListener('click', () => openModal({
   title: 'Block data (blocks + crafting recipes)',
   help: 'Blocks: id, name, cat, color, optional alpha (0-1 for glass), shapes = shape ids allowed (cube, slab, slabtop, stair, ramp, corner, inner, pillar, wall; omit = all), item = name of the crafted item it places. "items" holds recipes: out = units per craft, in = ingredients per craft; anything not listed there is a raw resource. Existing builds are matched by block id. shapeCost = items used per placed block of each shape (default 1); it can be set globally or inside a single block entry to override the global value for that material.',
   text: JSON.stringify(data, null, 2), ok: 'Apply',
   onOk: t => { try { applyData(JSON.parse(t)); closeModal(); toast('Block data applied'); } catch (err) { toast(err.message, true); } },
   alt: 'Reset to starter set', onAlt: () => { if (confirm('Reset to starter data?')) { applyData(structuredClone(DEFAULT_DATA)); closeModal(); toast('Reset'); } }
-});
+}));
 
 /* ------------------------------ printing ------------------------------ */
 function printBlueprints() {
@@ -972,7 +1072,6 @@ function printBlueprints() {
   }
   document.body.classList.add('printing'); window.print(); document.body.classList.remove('printing');
 }
-$('#bPrint').onclick = () => { if (dirty) rebuild(); printBlueprints(); };
 
 /* ------------------------------ misc ------------------------------ */
 let toastT = 0;

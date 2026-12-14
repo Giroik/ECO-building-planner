@@ -36,8 +36,16 @@ h3:first-child{margin-top:0}
 .cat{font-size:10px;color:#7c8794;margin:6px 0 2px}
 #view{position:relative;min-width:0;min-height:0}
 #figPanel{position:absolute;left:8px;top:44px;width:236px;max-height:calc(100% - 100px);overflow:auto;background:#1d2228f2;border:1px solid #38414b;border-radius:8px;padding:8px;display:none;z-index:5}
+#savesMenu{position:fixed;min-width:220px;max-height:60vh;overflow:auto;background:#1d2228f2;border:1px solid #38414b;border-radius:8px;padding:6px;display:none;z-index:20}
+#savesMenu .sv{display:flex;gap:4px;margin:2px 0}
+#savesMenu .sv button{margin:0}
+#savesMenu .sv button:first-child{flex:1;text-align:left}
+#savesMenu .del{padding:2px 8px}
+#savesMenu .del:hover{background:#6b2a2a}
+#savesMenu i{display:block;padding:4px 6px;color:#8a95a1;font-size:12px;font-style:normal}
 #figPanel .tools button{font-size:12px;padding:3px 6px}
 #cv{width:100%;height:100%;display:block;outline:0;touch-action:none}
+#bSaves{position:absolute;right:8px;top:8px;z-index:6;background:#1d2228e6}
 #bFig{position:absolute;left:8px;top:8px;z-index:6;background:#1d2228e6}
 #status{position:absolute;left:104px;top:8px;background:#000a;padding:4px 8px;border-radius:5px;pointer-events:none}
 #help{position:absolute;left:8px;bottom:8px;background:#000a;padding:4px 8px;border-radius:5px;pointer-events:none;color:#aab4be;font-size:12px}
@@ -46,15 +54,19 @@ td{padding:2px 4px;border-bottom:1px solid #262d35}
 td.n{text-align:right;font-variant-numeric:tabular-nums}
 .note{color:#8d98a5;font-size:11px;margin-top:6px}
 .row{display:flex;gap:6px;align-items:center;margin:4px 0}
-#modal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:10}
-#modal .box{background:#1d2228;border:1px solid #38414b;border-radius:8px;padding:14px;width:min(760px,92vw);max-height:90vh;display:flex;flex-direction:column;gap:8px}
+#modal,#shareModal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:10}
+#modal .box,#shareModal .box{background:#1d2228;border:1px solid #38414b;border-radius:8px;padding:14px;width:min(760px,92vw);max-height:90vh;display:flex;flex-direction:column;gap:8px}
+#shareModal textarea{height:16vh;font-family:Consolas,monospace;font-size:12px;width:100%;word-break:break-all}
+#modal textarea,#shareModal textarea{resize:none}
+#shMine{transition:background-color .6s ease-out,border-color .6s ease-out}
+#shMine.flash{background:#2f6b3a;border-color:#8fe08a;transition:none}
 #modal textarea{height:50vh;font-family:Consolas,monospace;font-size:12px;width:100%;white-space:pre}
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#2f6b3a;padding:8px 14px;border-radius:6px;display:none;z-index:20}
 #toast.err{background:#8a3030}
 #print{display:none;background:#fff;color:#000}
 @media print{
   body.printing{background:#fff;overflow:visible;height:auto}
-  body.printing #app,body.printing #modal,body.printing #toast{display:none!important}
+  body.printing #app,body.printing #modal,body.printing #shareModal,body.printing #toast{display:none!important}
   body.printing #print{display:block}
   #print .pl{page-break-after:always;padding:10px}
   #print canvas{max-width:100%}
@@ -63,6 +75,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 
 </head>
 <body>
+<div id="savesMenu"></div>
 <div id="app">
   <header>
     <button id="tgL" class="on" title="Show/hide the tools panel (Tab)">☰ Tools</button>
@@ -81,11 +94,10 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
     <button id="applysize">Resize</button>
     <span class="sp"></span>
     <button id="bNew">New</button>
-    <button id="bImport">Import…</button>
+    <button id="bSave" title="Save to the saves folder (Ctrl+S)">Save</button>
+    <button id="bImport" title="Open a saved build file">Open…</button>
     <button id="bExport">Export file</button>
     <button id="bShare">Share code</button>
-    <button id="bPrint">Print blueprints</button>
-    <button id="bData">Block data</button>
     <button id="tgR" class="on" title="Show/hide the shopping list panel (Shift+Tab)">Lists ☰</button>
     <input type="file" id="file" accept=".json,application/json" hidden>
   </header>
@@ -128,6 +140,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 
   <main id="view">
     <canvas id="cv" tabindex="0"></canvas>
+    <button id="bSaves" title="Open a build from the saves folder">Saves ▾</button>
     <button id="bFig" title="Open the figures menu">Figures ▾</button>
   <div id="figPanel">
     <div class="row" style="justify-content:space-between;margin-top:0"><h3 style="margin:0">Figures</h3><button id="figClose" title="Close">✕</button></div>
@@ -170,6 +183,14 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
   <div class="note" id="mHelp"></div>
   <textarea id="mText" spellcheck="false"></textarea>
   <div class="row"><button id="mOk"></button><button id="mAlt" style="display:none"></button><span class="sp"></span><button id="mClose">Close</button></div>
+</div></div>
+<div id="shareModal"><div class="box">
+  <b>Your share code</b>
+  <textarea id="shMine" readonly spellcheck="false" onfocus="this.select()"></textarea>
+  <div class="row"><button id="shCopy">Copy code</button></div>
+  <b>Shared code</b>
+  <textarea id="shTheirs" spellcheck="false" placeholder="Paste a share code…"></textarea>
+  <div class="row"><button id="shSaveLoad" title="Saves the current project to the saves folder first">Save current project &amp; load</button><button id="shLoad">Load (discard current)</button><span class="sp"></span><button id="shClose">Close</button></div>
 </div></div>
 <div id="toast"></div>
 
