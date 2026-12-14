@@ -986,7 +986,6 @@ function renderLists() {
     ? shop.map(r => `<tr><td><span class="sw" style="display:inline-block;vertical-align:middle;background:${r.m.color}"></span> ${r.m.name}${r.sc.some((n, si) => si && n) ? `<div class="note" style="margin:0">${r.sc.map((n, si) => n ? SHAPES[si].name.replace(/ \(.*\)/, '') + ' ' + n : '').filter(Boolean).join(' · ')}</div>` : ''}</td><td class="n">${r.c.toLocaleString()}</td></tr>`).join('')
     : '<tr><td class="note">No blocks yet.</td></tr>';
   $('#raw').innerHTML = raw.length ? raw.map(([n, q]) => `<tr><td>${n}</td><td class="n">${q.toLocaleString()}</td></tr>`).join('') : '<tr><td class="note">–</td></tr>';
-  $('#dataNote').textContent = `Block data: ${data.dataVersion || 'custom'}. Assumes 1 crafted block item = 1 placed block (any shape), and the first listed recipe for each item.`;
 }
 $('#bCopyShop').onclick = () => copyText(totals().shop.map(r => `${r.c}\t${r.m.name}`).join('\n'));
 $('#bCopyRaw').onclick = () => copyText(totals().raw.map(([n, q]) => `${q}\t${n}`).join('\n'));
