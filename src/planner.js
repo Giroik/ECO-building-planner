@@ -59,22 +59,22 @@ const DEFAULT_DATA = {
     'Crushed Iron Ore':   { out: 1,  in: { 'Iron Ore': 12 },                                    at: 'Arrastra', skill: 'Mining 1' }
   },
   blocks: [
-    { id: 'hewn_log',     name: 'Hewn Log',            cat: 'Wood',     color: '#a0764a', item: 'Hewn Log', shapes: ['cube', 'slab', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
-    { id: 'hewn_soft',    name: 'Softwood Hewn Log',   cat: 'Wood',     color: '#c9a979', item: 'Softwood Hewn Log', shapes: ['cube', 'slab', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
-    { id: 'hewn_hard',    name: 'Hardwood Hewn Log',   cat: 'Wood',     color: '#6e4a2c', item: 'Hardwood Hewn Log', shapes: ['cube', 'slab', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
-    { id: 'lumber',       name: 'Lumber',              cat: 'Wood',     color: '#d9b57a', item: 'Lumber', shapes: ['cube', 'slab', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
-    { id: 'lumber_soft',  name: 'Softwood Lumber',     cat: 'Wood',     color: '#e8d3a2', item: 'Softwood Lumber', shapes: ['cube', 'slab', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
-    { id: 'lumber_hard',  name: 'Hardwood Lumber',     cat: 'Wood',     color: '#9c6a3e', item: 'Hardwood Lumber', shapes: ['cube', 'slab', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
-    { id: 'adobe',        name: 'Adobe',               cat: 'Earth',    color: '#c78f5a', item: 'Adobe', shapes: ['cube', 'slab', 'stair', 'ramp', 'corner', 'wall'] },
-    { id: 'mortared',     name: 'Mortared Stone',      cat: 'Stone',    color: '#8d8d8d', item: 'Mortared Stone', shapes: ['cube', 'slab', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
-    { id: 'mort_granite', name: 'Mortared Granite',    cat: 'Stone',    color: '#a39a98', item: 'Mortared Granite', shapes: ['cube', 'slab', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
-    { id: 'mort_lime',    name: 'Mortared Limestone',  cat: 'Stone',    color: '#cfc8b4', item: 'Mortared Limestone', shapes: ['cube', 'slab', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
-    { id: 'mort_sand',    name: 'Mortared Sandstone',  cat: 'Stone',    color: '#c9a66b', item: 'Mortared Sandstone', shapes: ['cube', 'slab', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
-    { id: 'brick',        name: 'Brick',               cat: 'Stone',    color: '#b5533c', item: 'Brick', shapes: ['cube', 'slab', 'stair', 'ramp', 'corner', 'inner', 'pillar'] },
-    { id: 'reinf',        name: 'Reinforced Concrete', cat: 'Concrete', color: '#9a9aa6', item: 'Reinforced Concrete', shapes: ['cube', 'slab', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
+    { id: 'hewn_log',     name: 'Hewn Log',            cat: 'Wood',     color: '#a0764a', item: 'Hewn Log', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
+    { id: 'hewn_soft',    name: 'Softwood Hewn Log',   cat: 'Wood',     color: '#c9a979', item: 'Softwood Hewn Log', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
+    { id: 'hewn_hard',    name: 'Hardwood Hewn Log',   cat: 'Wood',     color: '#6e4a2c', item: 'Hardwood Hewn Log', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
+    { id: 'lumber',       name: 'Lumber',              cat: 'Wood',     color: '#d9b57a', item: 'Lumber', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
+    { id: 'lumber_soft',  name: 'Softwood Lumber',     cat: 'Wood',     color: '#e8d3a2', item: 'Softwood Lumber', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
+    { id: 'lumber_hard',  name: 'Hardwood Lumber',     cat: 'Wood',     color: '#9c6a3e', item: 'Hardwood Lumber', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
+    { id: 'adobe',        name: 'Adobe',               cat: 'Earth',    color: '#c78f5a', item: 'Adobe', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'wall'] },
+    { id: 'mortared',     name: 'Mortared Stone',      cat: 'Stone',    color: '#8d8d8d', item: 'Mortared Stone', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
+    { id: 'mort_granite', name: 'Mortared Granite',    cat: 'Stone',    color: '#a39a98', item: 'Mortared Granite', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
+    { id: 'mort_lime',    name: 'Mortared Limestone',  cat: 'Stone',    color: '#cfc8b4', item: 'Mortared Limestone', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
+    { id: 'mort_sand',    name: 'Mortared Sandstone',  cat: 'Stone',    color: '#c9a66b', item: 'Mortared Sandstone', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
+    { id: 'brick',        name: 'Brick',               cat: 'Stone',    color: '#b5533c', item: 'Brick', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar'] },
+    { id: 'reinf',        name: 'Reinforced Concrete', cat: 'Concrete', color: '#9a9aa6', item: 'Reinforced Concrete', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
     { id: 'asphalt',      name: 'Asphalt Concrete',    cat: 'Concrete', color: '#3a3d42', item: 'Asphalt Concrete', shapes: ['cube'] },
     { id: 'glass',        name: 'Glass',               cat: 'Glass',    color: '#9fd8e6', alpha: 0.45, item: 'Glass', shapes: ['cube', 'slab', 'slabtop', 'wall'] },
-    { id: 'corrugated',   name: 'Corrugated Steel',    cat: 'Metal',    color: '#7e8a94', item: 'Corrugated Steel', shapes: ['cube', 'slab', 'stair', 'ramp', 'corner', 'inner', 'pillar'] },
+    { id: 'corrugated',   name: 'Corrugated Steel',    cat: 'Metal',    color: '#7e8a94', item: 'Corrugated Steel', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar'] },
     { id: 'dirt',         name: 'Dirt (terrain)',      cat: 'Terrain',  color: '#6b4a2f', recipe: { 'Dirt': 1 }, shapes: ['cube'] }
   ]
 };
@@ -96,7 +96,7 @@ let data = (() => {
 let mats = data.blocks;
 let size = { x: 32, y: 32, z: 32 };
 let grid = new Uint16Array(size.x * size.y * size.z); // low 8 bits material, bits 8-11 shape, bits 12-13 rotation
-let cur = 1, curShape = 0, curRot = 0, tool = 'place', layer = 0, slice = true, lastE = null, lastCell = null, shiftDown = false, altDown = false;
+let cur = 1, curShape = 0, curRot = 0, tool = 'place', layer = 0, slice = true, lastE = null, lastCell = null, lineStart = null, shiftDown = false, altDown = false;
 let undoS = [], redoS = [];
 let dirty = true, needsRender = true;
 let counts = [], shapeCounts = [];
@@ -280,6 +280,10 @@ boxPrev.visible = false; scene.add(boxPrev);
 const LINE_MAX = 600;
 const linePrev = new THREE.InstancedMesh(boxGeo, new THREE.MeshBasicMaterial({ color: 0x7fd17a, transparent: true, opacity: 0.4, depthWrite: false }), LINE_MAX);
 linePrev.frustumCulled = false; linePrev.count = 0; linePrev.visible = false; scene.add(linePrev);
+// Lit-up start block of the Shift line (the block under the cursor when Shift is pressed)
+const startMark = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.55, depthWrite: false }));
+startMark.add(new THREE.LineSegments(new THREE.EdgesGeometry(boxGeo), new THREE.LineBasicMaterial({ color: 0xffd34d })));
+startMark.scale.setScalar(1.06); startMark.visible = false; scene.add(startMark);
 
 function resize() {
   const r = $('#view').getBoundingClientRect();
@@ -549,9 +553,15 @@ function updateHover(e) {
       $('#status').textContent += `  ·  ${hi[0] - lo[0]}×${hi[1] - lo[1]}×${hi[2] - lo[2]}`;
     }
   } else boxPrev.visible = false;
-  const lt = shiftDown && lastCell && (tool === 'place' || tool === 'erase') ? lineTarget() : null;
+  // Shift: the block under the cursor lights up as the line start; the line then follows the cursor.
+  const lineTool = tool === 'place' || tool === 'erase';
+  if (!shiftDown || !lineTool) lineStart = null;
+  else if (!lineStart) { const s = lineTarget(); if (s) lineStart = s.slice(); }
+  startMark.visible = !!lineStart;
+  if (lineStart) startMark.position.set(lineStart[0] + 0.5, lineStart[1] + 0.5, lineStart[2] + 0.5);
+  const lt = lineStart ? lineTarget() : null;
   if (lt) {
-    const cells = lineCells(lastCell, lt, altDown), m4 = new THREE.Matrix4();
+    const cells = lineCells(lineStart, lt, altDown), m4 = new THREE.Matrix4();
     linePrev.count = Math.min(cells.length, LINE_MAX);
     for (let i = 0; i < linePrev.count; i++) { m4.makeTranslation(cells[i][0] + 0.5, cells[i][1] + 0.5, cells[i][2] + 0.5); linePrev.setMatrixAt(i, m4); }
     linePrev.instanceMatrix.needsUpdate = true; linePrev.material.color.set(tool === 'erase' ? 0xff5555 : 0x7fd17a); linePrev.visible = true;
@@ -564,14 +574,16 @@ cv.addEventListener('pointerdown', e => {
   if (e.button !== 0) return;
   cv.focus(); updateHover(e);
   if (pasting) { if (hover && hover.place) doPaste(hover.place); return; }
-  if ((tool === 'place' || tool === 'erase') && e.shiftKey && lastCell && hover) {
+  if ((tool === 'place' || tool === 'erase') && e.shiftKey && hover) {
     const t = lineTarget();
-    if (t) {
-      const batch = [], cells = lineCells(lastCell, t, e.altKey);
+    if (t && lineStart) {
+      const batch = [], cells = lineCells(lineStart, t, e.altKey);
       for (const c of cells) { if (!inB(...c)) continue; const i = idx(...c); if (tool === 'place') { if (!grid[i]) setCell(i, curVal(), batch); } else setCell(i, 0, batch); }
-      commit(batch); lastCell = cells[cells.length - 1]; linePrev.visible = false; needsRender = true;
+      commit(batch); lastCell = cells[cells.length - 1]; lineStart = lastCell.slice(); // keep Shift held to chain the next line from here
+      updateHover(e);
       return;
     }
+    if (t) { lineStart = t.slice(); updateHover(e); return; } // Shift+click with no start yet: set it
   }
   if (tool === 'place' || tool === 'erase') { cv.setPointerCapture(e.pointerId); stroke = []; applyHover(stroke); }
   else if (tool === 'pick') { if (hover.hit) { const v = grid[idx(...hover.hit)]; selectMat(v & 255); setShape((v >> 8) & 15, (v >> 12) & 3); setTool('place'); } }
@@ -633,7 +645,7 @@ $('#slice').onchange = e => { slice = e.target.checked; dirty = true; };
 
 function modKeys(e) { if (e.shiftKey !== shiftDown || e.altKey !== altDown) { shiftDown = e.shiftKey; altDown = e.altKey; if (lastE) updateHover(lastE); } }
 addEventListener('keydown', modKeys); addEventListener('keyup', modKeys);
-addEventListener('blur', () => { shiftDown = altDown = false; moveKeys.clear(); linePrev.visible = false; needsRender = true; });
+addEventListener('blur', () => { shiftDown = altDown = false; lineStart = null; startMark.visible = false; moveKeys.clear(); linePrev.visible = false; needsRender = true; });
 
 /* WASD + Q/E camera movement: slides camera and orbit target together on the ground plane, relative to the view direction. */
 const moveKeys = new Set();
