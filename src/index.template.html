@@ -38,7 +38,8 @@ h3:first-child{margin-top:0}
 #figPanel{position:absolute;left:8px;top:44px;width:236px;max-height:calc(100% - 100px);overflow:auto;background:#1d2228f2;border:1px solid #38414b;border-radius:8px;padding:8px;display:none;z-index:5}
 #figPanel .tools button{font-size:12px;padding:3px 6px}
 #cv{width:100%;height:100%;display:block;outline:0;touch-action:none}
-#status{position:absolute;left:8px;top:8px;background:#000a;padding:4px 8px;border-radius:5px;pointer-events:none}
+#bFig{position:absolute;left:8px;top:8px;z-index:6;background:#1d2228e6}
+#status{position:absolute;left:104px;top:8px;background:#000a;padding:4px 8px;border-radius:5px;pointer-events:none}
 #help{position:absolute;left:8px;bottom:8px;background:#000a;padding:4px 8px;border-radius:5px;pointer-events:none;color:#aab4be;font-size:12px}
 table{width:100%;border-collapse:collapse}
 td{padding:2px 4px;border-bottom:1px solid #262d35}
@@ -100,7 +101,6 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
       <button id="bUndo">Undo</button>
       <button id="bRedo">Redo</button>
     </div>
-    <div class="row"><button id="bFig" style="width:100%;text-align:left" title="Open the figures menu">Figures ▸</button></div>
 
     <h3>Layer</h3>
     <div class="row"><button id="lDn">▼</button><input type="range" id="layer" min="0" max="31" value="0"><button id="lUp">▲</button></div>
@@ -118,6 +118,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 
   <main id="view">
     <canvas id="cv" tabindex="0"></canvas>
+    <button id="bFig" title="Open the figures menu">Figures ▾</button>
   <div id="figPanel">
     <div class="row" style="justify-content:space-between;margin-top:0"><h3 style="margin:0">Figures</h3><button id="figClose" title="Close">✕</button></div>
     <div class="tools" id="figs">
