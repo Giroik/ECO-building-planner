@@ -466,7 +466,7 @@ function figCells(kind, lo, hi, o) {
       case 'dome': { const dy = y + 0.5 - cyc, ch = dim[1] - s; return a - s > 0 && b - s > 0 && ch > 0 && (d[0] / (a - s)) ** 2 + (dy / ch) ** 2 + (d[2] / (b - s)) ** 2 <= 1 + EPS; }
       case 'cylinder': return ell([d[0], d[2]], a - s, b - s);
       case 'cone': case 'pyramid': {
-        const f = up ? 1 - (y + 0.5 - lo[1]) / dim[1] : (y + 0.5 - lo[1]) / dim[1];
+        const f = up ? 1 - (y - lo[1]) / dim[1] : (y + 1 - lo[1]) / dim[1];   // widest layer fills the whole box, then it narrows to the tip
         const fl = kind === 'cone' ? 0.75 : 0.5, ra = Math.max(a * f, outer ? fl : 0) - s, rb = Math.max(b * f, outer ? fl : 0) - s;
         return kind === 'cone' ? ell([d[0], d[2]], ra, rb) : rct([d[0], d[2]], ra, rb);
       }
@@ -621,7 +621,7 @@ function selectConnected(i0) {
   while (stack.length) {
     const i = stack.pop(), x = i % X, z = Math.floor(i / X) % Z, y = Math.floor(i / XZ);
     lo = [Math.min(lo[0], x), Math.min(lo[1], y), Math.min(lo[2], z)]; hi = [Math.max(hi[0], x), Math.max(hi[1], y), Math.max(hi[2], z)];
-    for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {   // faces, edges and corners all count as touching
       const nx = x + dx, ny = y + dy, nz = z + dz; if (!inB(nx, ny, nz)) continue;
       const n = idx(nx, ny, nz); if (grid[n] && !seen.has(n)) { seen.add(n); stack.push(n); }
     }
@@ -814,7 +814,8 @@ cv.addEventListener('pointerdown', e => {
     }
     if (t) { lineStart = t.slice(); updateHover(e); return; } // Shift+click with no start yet: set it
   }
-  if (tool === 'place' || tool === 'erase') { cv.setPointerCapture(e.pointerId); stroke = []; applyHover(stroke); }
+  if (tool === 'place') { const b = []; applyHover(b); commit(b); }   // one block per click, never a stroke
+  else if (tool === 'erase') { cv.setPointerCapture(e.pointerId); stroke = []; applyHover(stroke); }
   else if (tool === 'selectcon') { if (hover.hit) selectConnected(idx(...hover.hit)); else setSel(null); }
   else if (tool === 'pick') { if (hover.hit) { const v = grid[idx(...hover.hit)]; selectMat(v & 255); setShape((v >> 8) & 15, (v >> 12) & 3); setTool('place'); } }
   else if (box3()) {   // 3 clicks: corner, opposite corner on the floor of the box, then height
@@ -827,7 +828,7 @@ cv.addEventListener('pointerdown', e => {
     if (!boxA) boxA = t.slice(); else { if (tool === 'figure') { doFigure(boxA, t); figPrev.visible = false; } else doBox(boxA, t); boxA = null; boxPrev.visible = false; }
   }
 });
-cv.addEventListener('pointermove', e => { if (giz) { dragMove(e); return; } updateHover(e); if (stroke) applyHover(stroke); });
+cv.addEventListener('pointermove', e => { if (giz) { dragMove(e); return; } updateHover(e); if (stroke && !(e.buttons & 1)) { commit(stroke); stroke = null; } else if (stroke) applyHover(stroke); });
 let rc = null;   // right click without dragging = deselect / cancel (right drag still orbits)
 cv.addEventListener('pointerdown', e => { rc = e.button === 2 ? [e.clientX, e.clientY] : null; });
 cv.addEventListener('pointerup', e => {
