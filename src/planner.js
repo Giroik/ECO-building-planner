@@ -96,7 +96,7 @@ let data = (() => {
 let mats = data.blocks;
 let size = { x: 32, y: 32, z: 32 };
 let grid = new Uint16Array(size.x * size.y * size.z); // low 8 bits material, bits 8-11 shape, bits 12-13 rotation
-let cur = 1, curShape = 0, curRot = 0, tool = 'place', layer = 0, slice = true, lastE = null, lastCell = null, shiftDown = false, altDown = false;
+let cur = 1, curShape = 0, curRot = 0, tool = 'place', layer = 0, slice = false, sliceLow = false, lastE = null, lastCell = null, shiftDown = false, altDown = false;
 let undoS = [], redoS = [];
 let dirty = true, needsRender = true;
 let counts = [], shapeCounts = [];
@@ -299,15 +299,15 @@ function focusCam() {
 function rebuild() {
   dirty = false;
   const { x: X, y: Y, z: Z } = size, XZ = X * Z;
-  const cut = slice ? Math.min(layer, Y - 1) : Y - 1;
+  const cut = slice ? Math.min(layer, Y - 1) : Y - 1, low = sliceLow ? Math.min(layer, Y - 1) : 0;
   const tr = [false, ...mats.map(m => m.alpha != null && m.alpha < 1)];
   const lists = new Map();
   counts = new Array(mats.length + 1).fill(0);
   shapeCounts = Array.from({ length: mats.length + 1 }, () => new Array(16).fill(0));
   const occ = j => { const w = grid[j]; return w > 0 && (w & 0x0F00) === 0 && !tr[w & 255]; };
-  for (let y = 0; y <= cut; y++) for (let z = 0; z < Z; z++) for (let x = 0; x < X; x++) {
+  for (let y = low; y <= cut; y++) for (let z = 0; z < Z; z++) for (let x = 0; x < X; x++) {
     const i = y * XZ + z * X + x, v = grid[i]; if (!v) continue;
-    if ((v & 0x0F00) || x === 0 || x === X - 1 || z === 0 || z === Z - 1 || y === cut ||
+    if ((v & 0x0F00) || x === 0 || x === X - 1 || z === 0 || z === Z - 1 || y === cut || y === low ||
         !occ(i - 1) || !occ(i + 1) || !occ(i - X) || !occ(i + X) || !occ(i + XZ) || (y > 0 && !occ(i - XZ))) {
       const sh = (v >> 8) & 15;
       const vn = sh === 8 || sh === 7 ? pickVariant(v & 255, sh, x, y, z, X, Y, Z) : -1;
@@ -344,7 +344,7 @@ function pick(e) {
   const r = cv.getBoundingClientRect();
   ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ndc, camera);
-  const { x: X, y: Y, z: Z } = size, cut = slice ? Math.min(layer, Y - 1) : Y - 1;
+  const { x: X, y: Y, z: Z } = size, cut = slice ? Math.min(layer, Y - 1) : Y - 1, low = sliceLow ? Math.min(layer, Y - 1) : 0;
   const o = ray.ray.origin, d = ray.ray.direction;
   const oa = [o.x, o.y, o.z], da = [d.x, d.y, d.z], hi = [X, Y, Z];
   let tmin = 0, tmax = Infinity, ea = -1, es = 0, ok = true;
@@ -363,7 +363,7 @@ function pick(e) {
     const tD = da.map(v => v !== 0 ? Math.abs(1 / v) : Infinity);
     let last = ea, lastSign = es, tCur = tmin;
     for (let n = 0; n < X + Y + Z + 4; n++) {
-      if (c[1] <= cut && grid[idx(c[0], c[1], c[2])]) {
+      if (c[1] <= cut && c[1] >= low && grid[idx(c[0], c[1], c[2])]) {
         hit = c.slice(); tVox = tCur;
         normal = [0, 0, 0]; if (last >= 0) normal[last] = lastSign; else normal[1] = 1;
         break;
@@ -412,23 +412,98 @@ const allowed = (m, sIdx) => { const b = mats[m - 1]; return sIdx === 0 || !b ||
 const curVal = () => mk(cur, curShape, SHAPES[curShape].dir ? curRot : 0);
 function boxTarget() { return tool === 'boxerase' ? (hover && (hover.hit || hover.place)) : (hover && hover.place); }
 function doBox(a, b) {
-  const batch = [], hollow = $('#hollow').checked && tool === 'boxfill';
+  const batch = [];
   const lo = [0, 1, 2].map(k => Math.min(a[k], b[k])), hi = [0, 1, 2].map(k => Math.max(a[k], b[k]));
   for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) for (let x = lo[0]; x <= hi[0]; x++) {
-    if (hollow && !(x === lo[0] || x === hi[0] || y === lo[1] || y === hi[1] || z === lo[2] || z === hi[2])) continue;
     setCell(idx(x, y, z), tool === 'boxfill' ? curVal() : 0, batch);
   }
   commit(batch);
 }
 
+/* ------------------------------ figures ------------------------------ */
+// Pre-made figures that fit inside a dragged box. Flat ones (rectangle, ellipse) lie in a plane; solid ones grow along Y.
+let curFig = 'ellipse', figFilled = true, figOrient = 'floor';
+const figOpts = () => ({ filled: figFilled, t: Math.max(1, Math.floor(+$('#figT').value) || 1), orient: figOrient, flip: $('#figFlip').checked });
+const FIG_MAX = 40000;
+const figPrev = new THREE.InstancedMesh(boxGeo, new THREE.MeshBasicMaterial({ color: 0x7fd17a, transparent: true, opacity: 0.4, depthWrite: false }), FIG_MAX);
+figPrev.frustumCulled = false; figPrev.count = 0; figPrev.visible = false; scene.add(figPrev);
+// Cells of a figure inside the box lo..hi (inclusive). Cell centres are tested against shrunken shapes to make outlines.
+function figCells(kind, lo, hi, o) {
+  const dim = [hi[0] - lo[0] + 1, hi[1] - lo[1] + 1, hi[2] - lo[2] + 1], c0 = [(lo[0] + hi[0] + 1) / 2, (lo[1] + hi[1] + 1) / 2, (lo[2] + hi[2] + 1) / 2];
+  const nAx = o.orient === 'floor' ? 1 : o.orient === 'wallz' ? 2 : 0, uv = [0, 1, 2].filter(k => k !== nAx);
+  const up = !o.flip, cyc = up ? lo[1] : hi[1] + 1, EPS = 1e-6;
+  const out = [];
+  const ell = (p, a, b) => a > 0 && b > 0 && (p[0] / a) ** 2 + (p[1] / b) ** 2 <= 1 + EPS;
+  const rct = (p, a, b) => a > 0 && b > 0 && Math.abs(p[0]) <= a + EPS && Math.abs(p[1]) <= b + EPS;
+  // d = offset of the cell centre from the box centre; s = shrink in cells
+  const inside = (d, y, s, outer) => {
+    const a = dim[0] / 2, b = dim[2] / 2, c = dim[1] / 2;
+    switch (kind) {
+      case 'rect': return Math.abs(d[uv[0]]) <= dim[uv[0]] / 2 - s + EPS && Math.abs(d[uv[1]]) <= dim[uv[1]] / 2 - s + EPS;
+      case 'ellipse': return ell([d[uv[0]], d[uv[1]]], dim[uv[0]] / 2 - s, dim[uv[1]] / 2 - s);
+      case 'sphere': return a - s > 0 && b - s > 0 && c - s > 0 && (d[0] / (a - s)) ** 2 + (d[1] / (c - s)) ** 2 + (d[2] / (b - s)) ** 2 <= 1 + EPS;
+      case 'dome': { const dy = y + 0.5 - cyc, ch = dim[1] - s; return a - s > 0 && b - s > 0 && ch > 0 && (d[0] / (a - s)) ** 2 + (dy / ch) ** 2 + (d[2] / (b - s)) ** 2 <= 1 + EPS; }
+      case 'cylinder': return ell([d[0], d[2]], a - s, b - s);
+      case 'cone': case 'pyramid': {
+        const f = up ? 1 - (y + 0.5 - lo[1]) / dim[1] : (y + 0.5 - lo[1]) / dim[1];
+        const fl = kind === 'cone' ? 0.75 : 0.5, ra = Math.max(a * f, outer ? fl : 0) - s, rb = Math.max(b * f, outer ? fl : 0) - s;
+        return kind === 'cone' ? ell([d[0], d[2]], ra, rb) : rct([d[0], d[2]], ra, rb);
+      }
+    }
+    return false;
+  };
+  for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) for (let x = lo[0]; x <= hi[0]; x++) {
+    const d = [x + 0.5 - c0[0], y + 0.5 - c0[1], z + 0.5 - c0[2]];
+    if (!inside(d, y, 0, true)) continue;
+    if (!o.filled && inside(d, y, o.t, false)) continue;
+    out.push([x, y, z]);
+  }
+  return out;
+}
+// Box spanned by two corners; if a height is typed in, it replaces the box's vertical size (starting at its lowest layer).
+function figBox(a, b) {
+  const lo = [0, 1, 2].map(k => Math.min(a[k], b[k])), hi = [0, 1, 2].map(k => Math.max(a[k], b[k])), H = Math.floor(+$('#figH').value) || 0;
+  if (H > 0) hi[1] = Math.min(size.y - 1, lo[1] + H - 1);
+  return { lo, hi };
+}
+function doFigure(a, b) {
+  const { lo, hi } = figBox(a, b), batch = [], v = curVal();
+  for (const c of figCells(curFig, lo, hi, figOpts())) if (inB(...c)) setCell(idx(...c), v, batch);
+  commit(batch);
+}
+function updateFigPreview() {
+  const b = tool === 'figure' && boxA && boxTarget();
+  if (!b) { figPrev.visible = false; return; }
+  const { lo, hi } = figBox(boxA, b);
+  if ((hi[0] - lo[0] + 1) * (hi[1] - lo[1] + 1) * (hi[2] - lo[2] + 1) > 300000) { figPrev.visible = false; return; }
+  const cells = figCells(curFig, lo, hi, figOpts()), m4 = new THREE.Matrix4();
+  figPrev.count = Math.min(cells.length, FIG_MAX);
+  for (let i = 0; i < figPrev.count; i++) { m4.makeTranslation(cells[i][0] + 0.5, cells[i][1] + 0.5, cells[i][2] + 0.5); figPrev.setMatrixAt(i, m4); }
+  figPrev.instanceMatrix.needsUpdate = true; figPrev.visible = true;
+  $('#status').textContent += `  ·  ${cells.length} blocks`;
+}
+function refreshFigUI() {
+  $('#bFig').classList.toggle('on', $('#figPanel').style.display === 'block');
+  document.querySelectorAll('#figs [data-fig]').forEach(b => b.classList.toggle('on', tool === 'figure' && b.dataset.fig === curFig));
+  document.querySelectorAll('#figMode [data-filled]').forEach(b => b.classList.toggle('on', (b.dataset.filled === '1') === figFilled));
+  document.querySelectorAll('#figOr [data-or]').forEach(b => b.classList.toggle('on', b.dataset.or === figOrient));
+  $('#figHint').textContent = tool === 'figure' ? 'Click one corner, then the opposite corner of the box the figure should fit in. Esc cancels.' : '';
+}
+const toggleFigPanel = open => { $('#figPanel').style.display = open ? 'block' : 'none'; refreshFigUI(); };
+$('#bFig').onclick = () => toggleFigPanel($('#figPanel').style.display !== 'block'); $('#figClose').onclick = () => toggleFigPanel(false);
+document.querySelectorAll('#figs [data-fig]').forEach(b => b.onclick = () => { curFig = b.dataset.fig; setTool('figure'); });
+document.querySelectorAll('#figMode [data-filled]').forEach(b => b.onclick = () => { figFilled = b.dataset.filled === '1'; refreshFigUI(); if (lastE) updateHover(lastE); });
+document.querySelectorAll('#figOr [data-or]').forEach(b => b.onclick = () => { figOrient = b.dataset.or; refreshFigUI(); if (lastE) updateHover(lastE); });
+$('#figT').oninput = $('#figH').oninput = () => { if (lastE) updateHover(lastE); }; $('#figFlip').onchange = () => { if (lastE) updateHover(lastE); };
+
 function updateHover(e) {
   lastE = e; hover = pick(e);
   const show = tool === 'erase' || tool === 'pick' || tool === 'boxerase' ? hover.hit : hover.place;
-  const t = (tool === 'boxfill' || tool === 'place') ? hover.place : (tool === 'boxerase' ? (hover.hit || hover.place) : hover.hit);
+  const t = (tool === 'boxfill' || tool === 'place' || tool === 'figure') ? hover.place : (tool === 'boxerase' ? (hover.hit || hover.place) : hover.hit);
   if (t) {
     ghost.visible = true; ghost.position.set(t[0] + 0.5, t[1] + 0.5, t[2] + 0.5);
     const del = tool === 'erase' || tool === 'boxerase';
-    const sp = !del && (tool === 'place' || tool === 'boxfill'), sIdx = sp ? curShape : 0;
+    const sp = !del && (tool === 'place' || tool === 'boxfill' || tool === 'figure'), sIdx = sp ? curShape : 0;
     const gk = cur + ':' + sIdx;
     if (ghost.userData.s !== gk) { const G = geoFor(cur, sIdx); ghost.geometry = G.g; ghostEdge.geometry = G.e; ghost.userData.s = gk; }
     ghost.rotation.y = sp && SHAPES[sIdx].dir ? curRot * Math.PI / 2 : 0;
@@ -437,7 +512,7 @@ function updateHover(e) {
     ghost.scale.setScalar(del ? 1.03 : 1.0);
     $('#status').textContent = `cell ${t[0]}, ${t[1]}, ${t[2]}` + (hover.hit ? `  ·  ${mats[(grid[idx(...hover.hit)] & 255) - 1]?.name || ''}` : '') + (boxA ? '  ·  box: pick opposite corner' : '');
   } else { ghost.visible = false; $('#status').textContent = '–'; }
-  if (boxA && (tool === 'boxfill' || tool === 'boxerase')) {
+  if (boxA && (tool === 'boxfill' || tool === 'boxerase' || tool === 'figure')) {
     const b = boxTarget();
     if (b) {
       const lo = [0, 1, 2].map(k => Math.min(boxA[k], b[k])), hi = [0, 1, 2].map(k => Math.max(boxA[k], b[k]) + 1);
@@ -447,6 +522,7 @@ function updateHover(e) {
       $('#status').textContent += `  ·  ${hi[0] - lo[0]}×${hi[1] - lo[1]}×${hi[2] - lo[2]}`;
     }
   } else boxPrev.visible = false;
+  updateFigPreview();
   const lt = shiftDown && lastCell && (tool === 'place' || tool === 'erase') ? lineTarget() : null;
   if (lt) {
     const cells = lineCells(lastCell, lt, altDown), m4 = new THREE.Matrix4();
@@ -474,7 +550,7 @@ cv.addEventListener('pointerdown', e => {
   else if (tool === 'pick') { if (hover.hit) { const v = grid[idx(...hover.hit)]; selectMat(v & 255); setShape((v >> 8) & 15, (v >> 12) & 3); setTool('place'); } }
   else {
     const t = boxTarget(); if (!t) return;
-    if (!boxA) boxA = t.slice(); else { doBox(boxA, t); boxA = null; boxPrev.visible = false; }
+    if (!boxA) boxA = t.slice(); else { if (tool === 'figure') { doFigure(boxA, t); figPrev.visible = false; } else doBox(boxA, t); boxA = null; boxPrev.visible = false; }
   }
 });
 cv.addEventListener('pointermove', e => { updateHover(e); if (stroke) applyHover(stroke); });
@@ -483,7 +559,8 @@ cv.addEventListener('pointerleave', () => { if (!stroke) { ghost.visible = false
 
 /* ------------------------------ UI ------------------------------ */
 function setTool(t) {
-  tool = t; boxA = null; boxPrev.visible = false;
+  tool = t; boxA = null; boxPrev.visible = false; figPrev.visible = false;
+  refreshFigUI();
   document.querySelectorAll('#tools [data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
   needsRender = true;
 }
@@ -527,6 +604,7 @@ function setLayer(l) {
 $('#layer').oninput = e => setLayer(+e.target.value);
 $('#lUp').onclick = () => setLayer(layer + 1); $('#lDn').onclick = () => setLayer(layer - 1);
 $('#slice').onchange = e => { slice = e.target.checked; dirty = true; };
+$('#sliceLow').onchange = e => { sliceLow = e.target.checked; dirty = true; };
 
 function modKeys(e) { if (e.shiftKey !== shiftDown || e.altKey !== altDown) { shiftDown = e.shiftKey; altDown = e.altKey; if (lastE) updateHover(lastE); } }
 addEventListener('keydown', modKeys); addEventListener('keyup', modKeys);
@@ -562,7 +640,7 @@ addEventListener('keydown', e => {
   else if (e.ctrlKey && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
   else if (e.key === '[' || e.key === 'PageDown') setLayer(layer - 1);
   else if (e.key === ']' || e.key === 'PageUp') setLayer(layer + 1);
-  else if (e.key === 'Escape') { boxA = null; boxPrev.visible = false; needsRender = true; }
+  else if (e.key === 'Escape') { boxA = null; boxPrev.visible = false; figPrev.visible = false; needsRender = true; }
   else if (e.key.toLowerCase() === 'f') focusCam();
   else if (e.key.toLowerCase() === 'r' && !e.ctrlKey) setShape(curShape, curRot + (e.shiftKey ? 3 : 1));
   else if (e.key.toLowerCase() === 't' && !e.ctrlKey) { let n = curShape; for (let k = 0; k < SHAPES.length; k++) { n = (n + (e.shiftKey ? SHAPES.length - 1 : 1)) % SHAPES.length; if (allowed(cur, n)) break; } setShape(n, curRot); }
@@ -804,7 +882,7 @@ addEventListener('keydown', e => { if (e.key === 'Tab' && !typing()) { e.prevent
 { const sv = store.get('ecoplanner.panels'); if (sv !== null) setPanels(sv.includes('L'), sv.includes('R')); }
 
 /* init */
-makeThreeMats(); buildPalette(); buildShapes(); buildFrame(); syncSizeInputs(); setLayer(0); resize();
+makeThreeMats(); buildPalette(); buildShapes(); refreshFigUI(); buildFrame(); syncSizeInputs(); setLayer(0); resize();
 try { const a = store.get('ecoplanner.autosave'); if (a) deserialize(JSON.parse(a)); else focusCam(); } catch { focusCam(); }
 window.__eco = { get grid() { return grid; }, get size() { return size; }, rebuild, setLayer, camera, controls };
 loop();
