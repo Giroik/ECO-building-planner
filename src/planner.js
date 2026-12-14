@@ -395,8 +395,9 @@ function pick(e) {
 /* ------------------------------ editing ------------------------------ */
 function setCell(i, v, batch) { const old = grid[i]; if (old === v) return; grid[i] = v; batch.push(i, old, v); dirty = true; }
 function commit(batch) { if (batch.length) { undoS.push(batch); if (undoS.length > 200) undoS.shift(); redoS = []; } }
-function undo() { const b = undoS.pop(); if (!b) return; for (let k = b.length - 3; k >= 0; k -= 3) grid[b[k]] = b[k + 1]; redoS.push(b); dirty = true; }
-function redo() { const b = redoS.pop(); if (!b) return; for (let k = 0; k < b.length; k += 3) grid[b[k]] = b[k + 2]; undoS.push(b); dirty = true; }
+function undo() { const b = undoS.pop(); if (!b) return; for (let k = b.length - 3; k >= 0; k -= 3) grid[b[k]] = b[k + 1]; redoS.push(b); dirty = true; if (b.selB) setSel(b.selB.lo, b.selB.hi, b.selB.mask); }
+function redo() { const b = redoS.pop(); if (!b) return; for (let k = 0; k < b.length; k += 3) grid[b[k]] = b[k + 2]; undoS.push(b); dirty = true; if (b.selA) setSel(b.selA.lo, b.selA.hi, b.selA.mask); }
+const tagSel = (batch, before) => { batch.selB = before; batch.selA = sel; };   // moves remember the selection box, so undo/redo carry it along
 
 function applyHover(batch) {
   if (!hover) return;
@@ -424,6 +425,7 @@ function heightAt(e, bx, bz, fallback) {
   const w0 = [o.x - (bx + 0.5), o.y, o.z - (bz + 0.5)], d0 = d.x * w0[0] + d.y * w0[1] + d.z * w0[2];
   return Math.min(size.y - 1, Math.max(0, Math.floor((w0[1] - d.y * d0) / den)));
 }
+const box3 = () => tool === 'select' || tool === 'boxerase';   // tools that use the 3-click box (corner, opposite corner, height)
 function boxTarget() { return tool === 'boxerase' || tool === 'select' ? (hover && (hover.hit || hover.place)) : (hover && hover.place); }
 function doBox(a, b) {
   const batch = [];
@@ -569,8 +571,23 @@ function gizmoHit(e) {
 function dragMove(e) {
   const k = giz.k, X = size.x, Z = size.z, lim = [X, size.y, Z][k];
   const d = Math.round(axisParam(e, k) - giz.s0), lo = sel.lo[k], hi = sel.hi[k];
-  giz.d = Math.max(-lo, Math.min(lim - 1 - hi, d)); updateGizmo();
+  const nd = Math.max(-lo, Math.min(lim - 1 - hi, d));
+  if (nd !== giz.d || !giz.orig) liveMove(nd);
+  giz.d = nd; updateGizmo();
 }
+function liveMove(d) {   // show the blocks at the dragged position right away; undone on release, then moveSelection makes it a real (undoable) move
+  const { lo, hi, mask } = sel, k = giz.k, step = [1, size.x * size.z, size.x][k] * d;
+  if (!giz.orig) {
+    giz.orig = new Map(); giz.cells = [];
+    for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) for (let x = lo[0]; x <= hi[0]; x++) { const i = idx(x, y, z); if (grid[i] && (!mask || mask.has(i))) giz.cells.push(i, grid[i]); }
+  }
+  revertLive();
+  const put = (i, v) => { if (!giz.orig.has(i)) giz.orig.set(i, grid[i]); grid[i] = v; };
+  for (let n = 0; n < giz.cells.length; n += 2) put(giz.cells[n], 0);
+  for (let n = 0; n < giz.cells.length; n += 2) put(giz.cells[n] + step, giz.cells[n + 1]);
+  dirty = true;
+}
+function revertLive() { if (giz && giz.orig) { giz.orig.forEach((v, i) => { grid[i] = v; }); dirty = true; } }
 function moveSelection(k, d) {
   const { lo, hi, mask } = sel, X = size.x, Z = size.z, step = [1, X * Z, X][k] * d, moved = [];
   for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) for (let x = lo[0]; x <= hi[0]; x++) {
@@ -580,7 +597,7 @@ function moveSelection(k, d) {
   const nm = mask ? new Set() : null;
   for (let n = 0; n < moved.length; n += 2) { setCell(moved[n] + step, moved[n + 1], batch); if (nm) nm.add(moved[n] + step); }
   commit(batch);
-  const a = lo.slice(), b = hi.slice(); a[k] += d; b[k] += d; setSel(a, b, nm);
+  const a = lo.slice(), b = hi.slice(), before = sel; a[k] += d; b[k] += d; setSel(a, b, nm); tagSel(batch, before);
 }
 function setSel(a, b, mask) {
   if (!a) { sel = null; selBox.visible = false; }
@@ -654,28 +671,31 @@ function doPaste(at) {
 }
 // Rotation after mirroring. Stairs/slopes face a direction; corners point at a diagonal; walls only care about parity.
 const flipRot = (sh, r, axis) => (sh === 3 || sh === 4) ? (axis === 'x' ? (4 - r) & 3 : (2 - r) & 3) : (sh === 5 || sh === 6) ? (axis === 'x' ? 3 - r : r ^ 1) : r;
-function flipInPlace(kind) {   // roll the selection 90° like a die, contents included: 'x' = left/right (about Z), 'z' = up/down (about X)
+let rollC = null;   // exact (unrounded) centre of the last rolled/rotated selection, so repeated rolls never drift
+const rollCentre = () => { const { lo, hi } = sel; return rollC && rollC.sig === lo + '|' + hi ? rollC : { cx: (lo[0] + hi[0] + 1) / 2, cz: (lo[2] + hi[2] + 1) / 2 }; };
+const keepCentre = (c, nlo, nd) => { rollC = { cx: c.cx, cz: c.cz, sig: nlo + '|' + [nlo[0] + nd[0] - 1, nlo[1] + nd[1] - 1, nlo[2] + nd[2] - 1] }; };
+function flipInPlace(kind, rev) {   // roll the selection 90° like a die, contents included: 'x' = left/right (about Z), 'z' = up/down (about X)
   const { lo, hi, mask } = sel, w = hi[0] - lo[0] + 1, h = hi[1] - lo[1] + 1, d = hi[2] - lo[2] + 1;
   const nd = kind === 'x' ? [h, w, d] : [w, d, h];
   if (nd[0] > size.x || nd[1] > size.y || nd[2] > size.z) return toast('Does not fit in the build area', true);
-  const nlo = [0, 1, 2].map(k => Math.max(0, Math.min([size.x, size.y, size.z][k] - nd[k], k === 1 ? lo[1] : Math.floor((lo[k] + hi[k] + 1 - nd[k]) / 2))));   // x/z stay centred, bottom stays put
+  const rc = rollCentre(), nlo = [0, 1, 2].map(k => Math.max(0, Math.min([size.x, size.y, size.z][k] - nd[k], k === 1 ? lo[1] : Math.round((k === 0 ? rc.cx : rc.cz) - nd[k] / 2))));   // x/z stay centred, bottom stays put
   const moved = [];
   for (let y = 0; y < h; y++) for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) {
     const i = idx(lo[0] + x, lo[1] + y, lo[2] + z); if (!grid[i] || (mask && !mask.has(i))) continue;
-    const c = kind === 'x' ? [y, w - 1 - x, z] : [x, d - 1 - z, y];   // top face goes to the right / to the front
+    const c = kind === 'x' ? (rev ? [h - 1 - y, x, z] : [y, w - 1 - x, z]) : (rev ? [x, z, h - 1 - y] : [x, d - 1 - z, y]);   // top face goes to the right / to the front (rev: the other way)
     moved.push(i, idx(nlo[0] + c[0], nlo[1] + c[1], nlo[2] + c[2]), grid[i]);
   }
   const batch = [], nm = mask ? new Set() : null;
   for (let n = 0; n < moved.length; n += 3) setCell(moved[n], 0, batch);
   for (let n = 0; n < moved.length; n += 3) { setCell(moved[n + 1], moved[n + 2], batch); if (nm) nm.add(moved[n + 1]); }
-  commit(batch); setSel(nlo, nlo.map((v, k) => v + nd[k] - 1), nm);
+  const before = sel; commit(batch); setSel(nlo, nlo.map((v, k) => v + nd[k] - 1), nm); keepCentre(rc, nlo, nd); tagSel(batch, before);
   toast(kind === 'x' ? 'Rolled left/right' : 'Rolled up/down');
 }
-function rollClip(kind) {   // same die-style roll as flipInPlace, applied to the clipboard
+function rollClip(kind, rev) {   // same die-style roll as flipInPlace, applied to the clipboard
   const { w, h, d, cells } = clip, nd = kind === 'x' ? [h, w, d] : [w, d, h], out = new Uint16Array(w * h * d);
   for (let y = 0; y < h; y++) for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) {
     const v = cells[(y * d + z) * w + x]; if (!v) continue;
-    const c = kind === 'x' ? [y, w - 1 - x, z] : [x, d - 1 - z, y];
+    const c = kind === 'x' ? (rev ? [h - 1 - y, x, z] : [y, w - 1 - x, z]) : (rev ? [x, z, h - 1 - y] : [x, d - 1 - z, y]);
     out[(c[1] * nd[2] + c[2]) * nd[0] + c[0]] = v;
   }
   clip = { w: nd[0], h: nd[1], d: nd[2], cells: out };
@@ -685,7 +705,7 @@ function rollClip(kind) {   // same die-style roll as flipInPlace, applied to th
 function rotateInPlace() {   // turn the selection 90° around the vertical axis, contents included (stairs etc. turn too)
   const { lo, hi, mask } = sel, w = hi[0] - lo[0] + 1, h = hi[1] - lo[1] + 1, d = hi[2] - lo[2] + 1;
   if (d > size.x || w > size.z) return toast('Does not fit in the build area', true);
-  const nlo = [Math.max(0, Math.min(size.x - d, Math.floor((lo[0] + hi[0] + 1 - d) / 2))), lo[1], Math.max(0, Math.min(size.z - w, Math.floor((lo[2] + hi[2] + 1 - w) / 2)))];
+  const rc = rollCentre(), nlo = [Math.max(0, Math.min(size.x - d, Math.round(rc.cx - d / 2))), lo[1], Math.max(0, Math.min(size.z - w, Math.round(rc.cz - w / 2)))];
   const moved = [];
   for (let y = 0; y < h; y++) for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) {
     const i = idx(lo[0] + x, lo[1] + y, lo[2] + z); if (!grid[i] || (mask && !mask.has(i))) continue;
@@ -695,13 +715,13 @@ function rotateInPlace() {   // turn the selection 90° around the vertical axis
   const batch = [], nm = mask ? new Set() : null;
   for (let n = 0; n < moved.length; n += 3) setCell(moved[n], 0, batch);
   for (let n = 0; n < moved.length; n += 3) { setCell(moved[n + 1], moved[n + 2], batch); if (nm) nm.add(moved[n + 1]); }
-  commit(batch); setSel(nlo, [nlo[0] + d - 1, lo[1] + h - 1, nlo[2] + w - 1], nm);
+  const before = sel; commit(batch); setSel(nlo, [nlo[0] + d - 1, lo[1] + h - 1, nlo[2] + w - 1], nm); keepCentre(rc, nlo, [d, h, w]); tagSel(batch, before);
   toast('Rotated 90°');
 }
-function transformClip(kind) {
+function transformClip(kind, rev) {
   if (kind === 'rot' && sel && !pasting) return rotateInPlace();
-  if ((kind === 'x' || kind === 'z') && sel && !pasting) return flipInPlace(kind);
-  if ((kind === 'x' || kind === 'z') && clip) return rollClip(kind);   // pasting, or clipboard with no selection
+  if ((kind === 'x' || kind === 'z') && sel && !pasting) return flipInPlace(kind, rev);
+  if ((kind === 'x' || kind === 'z') && clip) return rollClip(kind, rev);   // pasting, or clipboard with no selection
   if (!clip || (sel && !pasting)) { if (!sel) { toast('Select an area first (tool 2 or 6)', true); return; } copySel(true); }
   const { w, h, d, cells } = clip, rw = kind === 'rot' ? d : w, rd = kind === 'rot' ? w : d, out = new Uint16Array(w * h * d);
   for (let y = 0; y < h; y++) for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) {
@@ -740,11 +760,11 @@ function updateHover(e) {
     const col = del ? 0xff5555 : tool === 'pick' || tool === 'select' || tool === 'selectcon' ? 0xffd34d : new THREE.Color(mats[cur - 1].color);
     ghost.material.color.set(col); ghostEdge.material.color.set(del ? 0xff5555 : 0xffffff);
     ghost.scale.setScalar(del ? 1.03 : 1.0);
-    $('#status').textContent = `cell ${t[0]}, ${t[1]}, ${t[2]}` + (hover.hit ? `  ·  ${mats[(grid[idx(...hover.hit)] & 255) - 1]?.name || ''}` : '') + (boxA ? (tool === 'select' ? (boxB ? '  ·  box: click to set height' : '  ·  box: pick opposite corner') : '  ·  box: pick opposite corner') : '');
+    $('#status').textContent = `cell ${t[0]}, ${t[1]}, ${t[2]}` + (hover.hit ? `  ·  ${mats[(grid[idx(...hover.hit)] & 255) - 1]?.name || ''}` : '') + (boxA ? (box3() ? (boxB ? '  ·  box: click to set height' : '  ·  box: pick opposite corner') : '  ·  box: pick opposite corner') : '');
   } else { ghost.visible = false; $('#status').textContent = '–'; }
   if (boxA && (tool === 'boxfill' || tool === 'boxerase' || tool === 'select' || tool === 'figure')) {
     let b = boxTarget();
-    if (tool === 'select') b = boxB ? [boxB[0], heightAt(e, boxB[0], boxB[2], boxA[1]), boxB[2]] : b && [b[0], boxA[1], b[2]];
+    if (box3()) b = boxB ? [boxB[0], heightAt(e, boxB[0], boxB[2], boxA[1]), boxB[2]] : b && [b[0], boxA[1], b[2]];
     if (b) {
       const lo = [0, 1, 2].map(k => Math.min(boxA[k], b[k])), hi = [0, 1, 2].map(k => Math.max(boxA[k], b[k]) + 1);
       boxPrev.visible = true;
@@ -792,8 +812,8 @@ cv.addEventListener('pointerdown', e => {
   if (tool === 'place' || tool === 'erase') { cv.setPointerCapture(e.pointerId); stroke = []; applyHover(stroke); }
   else if (tool === 'selectcon') { if (hover.hit) selectConnected(idx(...hover.hit)); else setSel(null); }
   else if (tool === 'pick') { if (hover.hit) { const v = grid[idx(...hover.hit)]; selectMat(v & 255); setShape((v >> 8) & 15, (v >> 12) & 3); setTool('place'); } }
-  else if (tool === 'select') {   // 3 clicks: corner, opposite corner on the floor of the box, then height
-    if (boxA && boxB) { setSel(boxA, [boxB[0], heightAt(e, boxB[0], boxB[2], boxA[1]), boxB[2]]); boxA = boxB = null; boxPrev.visible = false; }
+  else if (box3()) {   // 3 clicks: corner, opposite corner on the floor of the box, then height
+    if (boxA && boxB) { const top = [boxB[0], heightAt(e, boxB[0], boxB[2], boxA[1]), boxB[2]]; if (tool === 'select') setSel(boxA, top); else doBox(boxA, top); boxA = boxB = null; boxPrev.visible = false; }
     else { const t = boxTarget(); if (!t) return; if (!boxA) { boxA = t.slice(); boxB = null; } else boxB = [t[0], boxA[1], t[2]]; }
     updateHover(e);
   }
@@ -810,7 +830,7 @@ cv.addEventListener('pointerup', e => {
   const moved = Math.hypot(e.clientX - rc[0], e.clientY - rc[1]) > 5; rc = null; if (moved) return;
   if (pasting) cancelPaste(); else if (boxA) { boxA = boxB = null; boxPrev.visible = false; figPrev.visible = false; needsRender = true; } else setSel(null);
 });
-cv.addEventListener('pointerup', () => { if (giz) { const g = giz; giz = null; if (g.d) moveSelection(g.k, g.d); else updateGizmo(); return; } if (stroke) { commit(stroke); stroke = null; } });
+cv.addEventListener('pointerup', () => { if (giz) { const g = giz; revertLive(); giz = null; if (g.d) moveSelection(g.k, g.d); else updateGizmo(); return; } if (stroke) { commit(stroke); stroke = null; } });
 cv.addEventListener('pointerleave', () => { if (!stroke) { ghost.visible = false; needsRender = true; } });
 
 /* ------------------------------ UI ------------------------------ */
@@ -901,6 +921,7 @@ addEventListener('keydown', e => {
   else if (e.key === ']' || e.key === 'PageUp') setLayer(layer + 1);
   else if (e.key === 'Escape') { if (pasting) cancelPaste(); else if (boxA) { boxA = null; boxPrev.visible = false; figPrev.visible = false; needsRender = true; } else setSel(null); }
   else if (e.key === 'Delete' && sel) eraseSel();
+  else if (e.key.startsWith('Arrow') && !e.ctrlKey && !e.altKey && (sel || pasting)) { e.preventDefault(); transformClip(e.key === 'ArrowLeft' || e.key === 'ArrowRight' ? 'x' : 'z', e.key === 'ArrowLeft' || e.key === 'ArrowUp'); }   // arrows roll the selection / paste preview
   else if (e.key.toLowerCase() === 'f') focusCam();
   else if (e.key.toLowerCase() === 'r' && !e.ctrlKey && (sel || pasting)) transformClip('rot');   // R rotates the selection / paste preview
   else if (e.key.toLowerCase() === 'r' && !e.ctrlKey) setShape(curShape, curRot + (e.shiftKey ? 3 : 1));
@@ -961,9 +982,8 @@ function renderLists() {
   let bad = 0; mats.forEach((m, i) => (shapeCounts[i + 1] || []).forEach((n, si) => { if (n && !allowed(i + 1, si)) bad += n; }));
   $('#shapeWarn').textContent = bad ? `${bad} block(s) use a shape that Eco 14.3 doesn't offer for that material.` : '';
   $('#mid').innerHTML = mid.length ? mid.map(([n, q]) => { const it = data.items[n] || {}; return `<tr title="${it.at || ''} ${it.skill || ''}"><td>${n}<div class="note" style="margin:0">${it.at || ''}${it.skill ? ' · ' + it.skill : ''}</div></td><td class="n">${q.toLocaleString()}</td></tr>`; }).join('') : '<tr><td class="note">–</td></tr>';
-  const total = shop.reduce((s, r) => s + r.c, 0);
   $('#shop').innerHTML = shop.length
-    ? shop.map(r => `<tr><td><span class="sw" style="display:inline-block;vertical-align:middle;background:${r.m.color}"></span> ${r.m.name}${r.sc.some((n, si) => si && n) ? `<div class="note" style="margin:0">${r.sc.map((n, si) => n ? SHAPES[si].name.replace(/ \(.*\)/, '') + ' ' + n : '').filter(Boolean).join(' · ')}</div>` : ''}</td><td class="n">${r.c.toLocaleString()}</td></tr>`).join('') + `<tr><td><b>Total</b></td><td class="n"><b>${total.toLocaleString()}</b></td></tr>`
+    ? shop.map(r => `<tr><td><span class="sw" style="display:inline-block;vertical-align:middle;background:${r.m.color}"></span> ${r.m.name}${r.sc.some((n, si) => si && n) ? `<div class="note" style="margin:0">${r.sc.map((n, si) => n ? SHAPES[si].name.replace(/ \(.*\)/, '') + ' ' + n : '').filter(Boolean).join(' · ')}</div>` : ''}</td><td class="n">${r.c.toLocaleString()}</td></tr>`).join('')
     : '<tr><td class="note">No blocks yet.</td></tr>';
   $('#raw').innerHTML = raw.length ? raw.map(([n, q]) => `<tr><td>${n}</td><td class="n">${q.toLocaleString()}</td></tr>`).join('') : '<tr><td class="note">–</td></tr>';
   $('#dataNote').textContent = `Block data: ${data.dataVersion || 'custom'}. Assumes 1 crafted block item = 1 placed block (any shape), and the first listed recipe for each item.`;

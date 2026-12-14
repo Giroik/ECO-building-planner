@@ -109,7 +109,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
       <button data-tool="selectcon" title="Click a block to select the whole connected structure">2 Select</button>
       <button data-tool="erase">3 Erase</button>
       <button data-tool="pick">4 Pick</button>
-      <button data-tool="boxerase">5 Box erase</button>
+      <button data-tool="boxerase" title="Click a corner, the opposite corner, then set the height (3 clicks)">5 Box erase</button>
       <button data-tool="select" style="grid-column:1/-1" title="Click a corner, the opposite corner, then set the height (3 clicks)">6 Select with box</button>
       <button id="bUndo">Undo</button>
       <button id="bRedo">Redo</button>
@@ -120,7 +120,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
     <div class="tools">
       <button id="bCopy" title="Ctrl+C">Copy</button><button id="bCut" title="Ctrl+X">Cut</button>
       <button id="bPaste" title="Ctrl+V">Paste</button><button id="bDel" title="Delete">Delete</button>
-      <button id="bFlipX" title="Roll the selection 90° left/right, contents included">Flip ↔</button><button id="bFlipZ" title="Roll the selection 90° up/down, contents included">Flip ↕</button>
+      <button id="bFlipX" title="Roll the selection 90° left/right, contents included (← →)">Flip ↔</button><button id="bFlipZ" title="Roll the selection 90° up/down, contents included (↑ ↓)">Flip ↕</button>
       <button id="bRot90" title="Rotate 90 degrees">Rotate 90°</button><button id="bSelClear" title="Esc">Deselect</button>
     </div>
 
@@ -160,7 +160,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 
   </div>
     <div id="status">–</div>
-    <div id="help">Left: use tool · W/A/S/D: move · Q/E: down/up · Right drag: orbit · Middle drag: pan · Wheel: zoom · [ ] layer · R rotate · T next shape · Hold Shift: block under cursor lights up as line start, line follows cursor, click to place it (hold Alt: axis-locked) · 2 / 6 select, Ctrl+C/X/V copy/cut/paste (Esc ends paste) · Ctrl+Z/Y undo/redo · F focus · Tab / Shift+Tab: hide left / right panel · Esc cancel box</div>
+    <div id="help">Left: use tool · W/A/S/D: move · Q/E: down/up · Right drag: orbit · Middle drag: pan · Wheel: zoom · [ ] layer · R rotate · arrows flip selection · T next shape · Hold Shift: block under cursor lights up as line start, line follows cursor, click to place it (hold Alt: axis-locked) · 2 / 6 select, Ctrl+C/X/V copy/cut/paste (Esc ends paste) · Ctrl+Z/Y undo/redo · F focus · Tab / Shift+Tab: hide left / right panel · Esc cancel box</div>
   </main>
 
   <aside id="right">

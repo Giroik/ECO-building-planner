@@ -106,7 +106,7 @@ Pick a **block** from the palette and a **shape** (cube, floors, stairs, slope, 
 | **Select** | `2` | See [Selecting and editing](#-selecting-and-editing) |
 | **Erase** | `3` | Left-click to remove a block |
 | **Pick** | `4` | Click a block to take its material and shape |
-| **Box erase** | `5` | Click two corners to clear an area |
+| **Box erase** | `5` | Click a corner, the opposite corner, then set the height (3 clicks) to clear an area |
 | **Select with box** | `6` | See [Selecting and editing](#-selecting-and-editing) |
 
 Shapes that have a direction (stairs, slopes) can be turned with `R` or the **Rotate** button, and `T` cycles to the next shape.
@@ -146,7 +146,7 @@ Open the **Figures** button at the top-left of the 3D view for ready-made shapes
 | Delete | Button or `Delete` key |
 | **Move** | Drag the colored arrows on the box: 🔴 X, 🟢 Y, 🔵 Z |
 | **Rotate 90°** | Button or `R`, turns around the vertical axis |
-| **Flip ↔ / ↕** | Rolls the selection 90° like a die (left/right, up/down) |
+| **Flip ↔ / ↕** | Rolls the selection 90° like a die (left/right, up/down). Hotkeys: `←` `→` `↑` `↓` |
 | Deselect | `Esc`, **Deselect** button, or right-click |
 
 Rotate and Flip also work on **copied** blocks: press Paste, rotate the preview, then click to place it.
