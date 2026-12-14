@@ -95,10 +95,20 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
       <button data-tool="pick">3 Pick</button>
       <button data-tool="boxfill">4 Box fill</button>
       <button data-tool="boxerase">5 Box erase</button>
+      <button data-tool="select">6 Select</button>
       <button id="bUndo">Undo</button>
       <button id="bRedo">Redo</button>
     </div>
     <div class="row"><label><input type="checkbox" id="hollow"> Hollow box (room shell)</label></div>
+
+    <h3>Selection</h3>
+    <div class="note" id="selInfo" style="margin:0 0 4px"></div>
+    <div class="tools">
+      <button id="bCopy" title="Ctrl+C">Copy</button><button id="bCut" title="Ctrl+X">Cut</button>
+      <button id="bPaste" title="Ctrl+V">Paste</button><button id="bDel" title="Delete">Delete</button>
+      <button id="bFlipX" title="Mirror left-right">Flip ↔</button><button id="bFlipZ" title="Mirror front-back">Flip ↕</button>
+      <button id="bRot90" title="Rotate 90 degrees">Rotate 90°</button><button id="bSelClear" title="Esc">Deselect</button>
+    </div>
 
     <h3>Layer</h3>
     <div class="row"><button id="lDn">▼</button><input type="range" id="layer" min="0" max="31" value="0"><button id="lUp">▲</button></div>
@@ -116,7 +126,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
   <main id="view">
     <canvas id="cv" tabindex="0"></canvas>
     <div id="status">–</div>
-    <div id="help">Left: use tool · W/A/S/D: move · Q/E: down/up · Right drag: orbit · Middle drag: pan · Wheel: zoom · [ ] layer · R rotate · T next shape · Shift+click: straight line from last block (hold Alt: axis-locked) · Ctrl+Z/Y undo/redo · F focus · Tab / Shift+Tab: hide left / right panel · Esc cancel box</div>
+    <div id="help">Left: use tool · W/A/S/D: move · Q/E: down/up · Right drag: orbit · Middle drag: pan · Wheel: zoom · [ ] layer · R rotate · T next shape · Shift+click: straight line from last block (hold Alt: axis-locked) · 6 select, Ctrl+C/X/V copy/cut/paste (Esc ends paste) · Ctrl+Z/Y undo/redo · F focus · Tab / Shift+Tab: hide left / right panel · Esc cancel box</div>
   </main>
 
   <aside id="right">

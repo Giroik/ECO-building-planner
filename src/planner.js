@@ -310,7 +310,7 @@ function rebuild() {
     if ((v & 0x0F00) || x === 0 || x === X - 1 || z === 0 || z === Z - 1 || y === cut ||
         !occ(i - 1) || !occ(i + 1) || !occ(i - X) || !occ(i + X) || !occ(i + XZ) || (y > 0 && !occ(i - XZ))) {
       const sh = (v >> 8) & 15;
-      const vn = sh === 8 || sh === 7 ? pickVariant(v & 255, sh, x, y, z, X, Y, Z) : -1;
+      const vn = sh === 8 || sh === 7 || sh === 1 ? pickVariant(v & 255, sh, x, y, z, X, Y, Z) : -1;
       const key = ((v & 255) * 16 + sh) * 128 + vn + 1;
       let L = lists.get(key); if (!L) lists.set(key, L = []); L.push(i);
     }
@@ -410,7 +410,7 @@ function lineCells(a, b, lockAxis) {
 const lineTarget = () => hover && (tool === 'erase' ? (hover.hit || hover.place) : hover.place);
 const allowed = (m, sIdx) => { const b = mats[m - 1]; return sIdx === 0 || !b || !b.shapes || b.shapes.includes(SHAPES[sIdx].id); };
 const curVal = () => mk(cur, curShape, SHAPES[curShape].dir ? curRot : 0);
-function boxTarget() { return tool === 'boxerase' ? (hover && (hover.hit || hover.place)) : (hover && hover.place); }
+function boxTarget() { return tool === 'boxerase' || tool === 'select' ? (hover && (hover.hit || hover.place)) : (hover && hover.place); }
 function doBox(a, b) {
   const batch = [], hollow = $('#hollow').checked && tool === 'boxfill';
   const lo = [0, 1, 2].map(k => Math.min(a[k], b[k])), hi = [0, 1, 2].map(k => Math.max(a[k], b[k]));
@@ -421,10 +421,112 @@ function doBox(a, b) {
   commit(batch);
 }
 
+/* ------------------------- selection / clipboard ------------------------- */
+let sel = null, clip = null, pasting = false, pasteAt = null;
+const selBox = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.12, depthWrite: false }));
+selBox.add(new THREE.LineSegments(new THREE.EdgesGeometry(boxGeo), new THREE.LineBasicMaterial({ color: 0xffd34d })));
+selBox.visible = false; scene.add(selBox);
+const pasteGroup = new THREE.Group(); pasteGroup.visible = false; scene.add(pasteGroup);
+const pasteBox = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({ color: 0x6cb4ff, transparent: true, opacity: 0.08, depthWrite: false }));
+pasteBox.add(new THREE.LineSegments(new THREE.EdgesGeometry(boxGeo), new THREE.LineBasicMaterial({ color: 0x6cb4ff })));
+pasteGroup.add(pasteBox);
+let pasteCells = null;
+const PASTE_PREVIEW_MAX = 30000;
+function updateSelUI() {
+  const n = clip ? clip.cells.reduce((t, v) => t + (v ? 1 : 0), 0) : 0;
+  $('#selInfo').textContent = (sel ? `Selection ${sel.hi[0] - sel.lo[0] + 1}×${sel.hi[1] - sel.lo[1] + 1}×${sel.hi[2] - sel.lo[2] + 1}` : 'No selection') +
+    (clip ? ` · Clipboard ${clip.w}×${clip.h}×${clip.d} (${n} blocks)` : '');
+  $('#bCopy').disabled = $('#bCut').disabled = $('#bDel').disabled = !sel;
+  $('#bPaste').disabled = !clip;
+  $('#bFlipX').disabled = $('#bFlipZ').disabled = $('#bRot90').disabled = !clip && !sel;
+}
+function setSel(a, b) {
+  if (!a) { sel = null; selBox.visible = false; }
+  else {
+    const lo = [0, 1, 2].map(k => Math.min(a[k], b[k])), hi = [0, 1, 2].map(k => Math.max(a[k], b[k]));
+    sel = { lo, hi };
+    selBox.scale.set(hi[0] - lo[0] + 1.02, hi[1] - lo[1] + 1.02, hi[2] - lo[2] + 1.02);
+    selBox.position.set((lo[0] + hi[0] + 1) / 2, (lo[1] + hi[1] + 1) / 2, (lo[2] + hi[2] + 1) / 2);
+    selBox.visible = true;
+  }
+  updateSelUI(); needsRender = true;
+}
+function copySel(quiet) {
+  if (!sel) { toast('Select an area first (tool 6)', true); return false; }
+  const { lo, hi } = sel, w = hi[0] - lo[0] + 1, h = hi[1] - lo[1] + 1, d = hi[2] - lo[2] + 1, cells = new Uint16Array(w * h * d);
+  for (let y = 0; y < h; y++) for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) cells[(y * d + z) * w + x] = grid[idx(lo[0] + x, lo[1] + y, lo[2] + z)];
+  clip = { w, h, d, cells }; updateSelUI();
+  if (!quiet) toast(`Copied ${w}×${h}×${d}`);
+  return true;
+}
+function eraseSel() {
+  if (!sel) return;
+  const batch = [], { lo, hi } = sel;
+  for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) for (let x = lo[0]; x <= hi[0]; x++) setCell(idx(x, y, z), 0, batch);
+  commit(batch);
+}
+function buildPastePreview() {
+  if (pasteCells) { pasteGroup.remove(pasteCells); pasteCells.dispose(); pasteCells = null; }
+  if (!clip) return;
+  pasteBox.scale.set(clip.w, clip.h, clip.d); pasteBox.position.set(clip.w / 2, clip.h / 2, clip.d / 2);
+  const pos = []; clip.cells.forEach((v, k) => { if (v) pos.push(k); });
+  if (pos.length && pos.length <= PASTE_PREVIEW_MAX) {
+    pasteCells = new THREE.InstancedMesh(boxGeo, new THREE.MeshBasicMaterial({ color: 0x6cb4ff, transparent: true, opacity: 0.35, depthWrite: false }), pos.length);
+    const m4 = new THREE.Matrix4();
+    pos.forEach((k, n) => { const x = k % clip.w, z = Math.floor(k / clip.w) % clip.d, y = Math.floor(k / (clip.w * clip.d)); m4.makeTranslation(x + 0.5, y + 0.5, z + 0.5); pasteCells.setMatrixAt(n, m4); });
+    pasteCells.frustumCulled = false; pasteGroup.add(pasteCells);
+  }
+}
+function startPaste() {
+  if (!clip) { toast('Nothing copied yet', true); return; }
+  pasting = true; boxA = null; boxPrev.visible = false; ghost.visible = false; buildPastePreview();
+  pasteGroup.visible = !!pasteAt; $('#status').textContent = 'Paste: click to place, Esc to finish'; needsRender = true;
+}
+function cancelPaste() { pasting = false; pasteGroup.visible = false; $('#status').textContent = '–'; needsRender = true; }
+function showPaste(t) {
+  pasteAt = t; pasteGroup.visible = !!t;
+  if (t) { pasteGroup.position.set(t[0], t[1], t[2]); $('#status').textContent = `Paste ${clip.w}×${clip.h}×${clip.d} at ${t[0]}, ${t[1]}, ${t[2]} · click to place · Esc to finish`; }
+  needsRender = true;
+}
+function doPaste(at) {
+  const batch = [];
+  for (let y = 0; y < clip.h; y++) for (let z = 0; z < clip.d; z++) for (let x = 0; x < clip.w; x++) {
+    const v = clip.cells[(y * clip.d + z) * clip.w + x]; if (!v) continue;
+    const X = at[0] + x, Y = at[1] + y, Z = at[2] + z; if (inB(X, Y, Z)) setCell(idx(X, Y, Z), v, batch);
+  }
+  commit(batch);
+}
+// Rotation after mirroring. Stairs/slopes face a direction; corners point at a diagonal; walls only care about parity.
+const flipRot = (sh, r, axis) => (sh === 3 || sh === 4) ? (axis === 'x' ? (4 - r) & 3 : (2 - r) & 3) : (sh === 5 || sh === 6) ? (axis === 'x' ? 3 - r : r ^ 1) : r;
+function transformClip(kind) {
+  if (!clip || (sel && !pasting)) { if (!sel) { toast('Select an area first (tool 6)', true); return; } copySel(true); }
+  const { w, h, d, cells } = clip, rw = kind === 'rot' ? d : w, rd = kind === 'rot' ? w : d, out = new Uint16Array(w * h * d);
+  for (let y = 0; y < h; y++) for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) {
+    let v = cells[(y * d + j) * w + i]; if (!v) continue;
+    const sh = (v >> 8) & 15, r = (v >> 12) & 3;
+    let ni = i, nj = j, nr = r;
+    if (kind === 'x') { ni = w - 1 - i; nr = flipRot(sh, r, 'x'); }
+    else if (kind === 'z') { nj = d - 1 - j; nr = flipRot(sh, r, 'z'); }
+    else { ni = j; nj = w - 1 - i; nr = (r + 1) & 3; }
+    if (SHAPES[sh] && SHAPES[sh].dir) v = (v & 0x0FFF) | (nr << 12);
+    out[(y * rd + nj) * rw + ni] = v;
+  }
+  clip = { w: rw, h, d: rd, cells: out };
+  startPaste(); updateSelUI();
+  toast(kind === 'rot' ? 'Rotated 90°' : kind === 'x' ? 'Flipped left–right' : 'Flipped front–back');
+}
+$('#bCopy').onclick = () => copySel();
+$('#bCut').onclick = () => { if (copySel(true)) { eraseSel(); toast('Cut'); } };
+$('#bDel').onclick = () => eraseSel();
+$('#bPaste').onclick = startPaste;
+$('#bFlipX').onclick = () => transformClip('x'); $('#bFlipZ').onclick = () => transformClip('z'); $('#bRot90').onclick = () => transformClip('rot');
+$('#bSelClear').onclick = () => setSel(null);
+
 function updateHover(e) {
   lastE = e; hover = pick(e);
+  if (pasting) { ghost.visible = false; boxPrev.visible = false; linePrev.visible = false; showPaste(hover.place || null); return; }
   const show = tool === 'erase' || tool === 'pick' || tool === 'boxerase' ? hover.hit : hover.place;
-  const t = (tool === 'boxfill' || tool === 'place') ? hover.place : (tool === 'boxerase' ? (hover.hit || hover.place) : hover.hit);
+  const t = (tool === 'boxfill' || tool === 'place') ? hover.place : (tool === 'boxerase' || tool === 'select' ? (hover.hit || hover.place) : hover.hit);
   if (t) {
     ghost.visible = true; ghost.position.set(t[0] + 0.5, t[1] + 0.5, t[2] + 0.5);
     const del = tool === 'erase' || tool === 'boxerase';
@@ -432,12 +534,12 @@ function updateHover(e) {
     const gk = cur + ':' + sIdx;
     if (ghost.userData.s !== gk) { const G = geoFor(cur, sIdx); ghost.geometry = G.g; ghostEdge.geometry = G.e; ghost.userData.s = gk; }
     ghost.rotation.y = sp && SHAPES[sIdx].dir ? curRot * Math.PI / 2 : 0;
-    const col = del ? 0xff5555 : tool === 'pick' ? 0xffd34d : new THREE.Color(mats[cur - 1].color);
+    const col = del ? 0xff5555 : tool === 'pick' || tool === 'select' ? 0xffd34d : new THREE.Color(mats[cur - 1].color);
     ghost.material.color.set(col); ghostEdge.material.color.set(del ? 0xff5555 : 0xffffff);
     ghost.scale.setScalar(del ? 1.03 : 1.0);
     $('#status').textContent = `cell ${t[0]}, ${t[1]}, ${t[2]}` + (hover.hit ? `  ·  ${mats[(grid[idx(...hover.hit)] & 255) - 1]?.name || ''}` : '') + (boxA ? '  ·  box: pick opposite corner' : '');
   } else { ghost.visible = false; $('#status').textContent = '–'; }
-  if (boxA && (tool === 'boxfill' || tool === 'boxerase')) {
+  if (boxA && (tool === 'boxfill' || tool === 'boxerase' || tool === 'select')) {
     const b = boxTarget();
     if (b) {
       const lo = [0, 1, 2].map(k => Math.min(boxA[k], b[k])), hi = [0, 1, 2].map(k => Math.max(boxA[k], b[k]) + 1);
@@ -461,6 +563,7 @@ function updateHover(e) {
 cv.addEventListener('pointerdown', e => {
   if (e.button !== 0) return;
   cv.focus(); updateHover(e);
+  if (pasting) { if (hover && hover.place) doPaste(hover.place); return; }
   if ((tool === 'place' || tool === 'erase') && e.shiftKey && lastCell && hover) {
     const t = lineTarget();
     if (t) {
@@ -474,7 +577,7 @@ cv.addEventListener('pointerdown', e => {
   else if (tool === 'pick') { if (hover.hit) { const v = grid[idx(...hover.hit)]; selectMat(v & 255); setShape((v >> 8) & 15, (v >> 12) & 3); setTool('place'); } }
   else {
     const t = boxTarget(); if (!t) return;
-    if (!boxA) boxA = t.slice(); else { doBox(boxA, t); boxA = null; boxPrev.visible = false; }
+    if (!boxA) boxA = t.slice(); else { if (tool === 'select') setSel(boxA, t); else doBox(boxA, t); boxA = null; boxPrev.visible = false; }
   }
 });
 cv.addEventListener('pointermove', e => { updateHover(e); if (stroke) applyHover(stroke); });
@@ -483,7 +586,7 @@ cv.addEventListener('pointerleave', () => { if (!stroke) { ghost.visible = false
 
 /* ------------------------------ UI ------------------------------ */
 function setTool(t) {
-  tool = t; boxA = null; boxPrev.visible = false;
+  tool = t; boxA = null; boxPrev.visible = false; if (pasting) cancelPaste();
   document.querySelectorAll('#tools [data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
   needsRender = true;
 }
@@ -558,15 +661,19 @@ function moveCamera(dt) {
 let lastT = performance.now();
 addEventListener('keydown', e => {
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName) && document.activeElement.type !== 'range' && document.activeElement.type !== 'checkbox') return;
-  if (e.ctrlKey && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+  if (e.ctrlKey && e.key.toLowerCase() === 'c') { e.preventDefault(); copySel(); }
+  else if (e.ctrlKey && e.key.toLowerCase() === 'x') { e.preventDefault(); if (copySel(true)) { eraseSel(); toast('Cut'); } }
+  else if (e.ctrlKey && e.key.toLowerCase() === 'v') { e.preventDefault(); startPaste(); }
+  else if (e.ctrlKey && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
   else if (e.ctrlKey && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
   else if (e.key === '[' || e.key === 'PageDown') setLayer(layer - 1);
   else if (e.key === ']' || e.key === 'PageUp') setLayer(layer + 1);
-  else if (e.key === 'Escape') { boxA = null; boxPrev.visible = false; needsRender = true; }
+  else if (e.key === 'Escape') { if (pasting) cancelPaste(); else if (boxA) { boxA = null; boxPrev.visible = false; needsRender = true; } else setSel(null); }
+  else if (e.key === 'Delete' && sel) eraseSel();
   else if (e.key.toLowerCase() === 'f') focusCam();
   else if (e.key.toLowerCase() === 'r' && !e.ctrlKey) setShape(curShape, curRot + (e.shiftKey ? 3 : 1));
   else if (e.key.toLowerCase() === 't' && !e.ctrlKey) { let n = curShape; for (let k = 0; k < SHAPES.length; k++) { n = (n + (e.shiftKey ? SHAPES.length - 1 : 1)) % SHAPES.length; if (allowed(cur, n)) break; } setShape(n, curRot); }
-  else if ('12345'.includes(e.key) && e.key) setTool(['place', 'erase', 'pick', 'boxfill', 'boxerase'][+e.key - 1]);
+  else if ('123456'.includes(e.key) && e.key) setTool(['place', 'erase', 'pick', 'boxfill', 'boxerase', 'select'][+e.key - 1]);
 });
 
 /* size */
@@ -585,7 +692,7 @@ function resizeGrid(X, Y, Z, quiet) {
     if (x < X && y < Y && z < Z) ng[(y * Z + z) * X + x] = v; else lost++;
   }
   if (lost && !quiet && !confirm(`Shrinking removes ${lost} blocks. Continue?`)) { syncSizeInputs(); return; }
-  size = { x: X, y: Y, z: Z }; grid = ng; undoS = []; redoS = [];
+  size = { x: X, y: Y, z: Z }; grid = ng; undoS = []; redoS = []; setSel(null); cancelPaste();
   boxA = null; boxPrev.visible = false; syncSizeInputs(); buildFrame(); setLayer(Math.min(layer, Y - 1)); focusCam(); dirty = true;
 }
 $('#preset').onchange = e => { const p = PRESETS[e.target.value]; if (p) resizeGrid(...p); else syncSizeInputs(); };
@@ -607,7 +714,7 @@ function totals() {
   const shop = [], raw = {}, mid = {};
   mats.forEach((m, i) => {
     const sc = shapeCounts[i + 1]; if (!sc || !(counts[i + 1] || 0)) return;
-    let c = 0; sc.forEach((n, si) => { if (n) c += n * ((data.shapeCost || {})[SHAPES[si] && SHAPES[si].id] ?? 1); });
+    let c = 0; sc.forEach((n, si) => { if (n) c += n * ((m.shapeCost || {})[SHAPES[si] && SHAPES[si].id] ?? (data.shapeCost || {})[SHAPES[si] && SHAPES[si].id] ?? 1); });
     c = Math.ceil(c - 1e-9);
     shop.push({ m, c, sc });
     if (m.item) { const tmp = {}; expand(m.item, c, raw, tmp); for (const k in tmp) if (k !== m.item) mid[k] = (mid[k] || 0) + tmp[k]; }
@@ -650,7 +757,7 @@ function deserialize(o) {
     if (v && !nv) missing += r;
     if (nv) ng.fill(nv, p, Math.min(p + r, ng.length)); p += r;
   }
-  size = { x: X, y: Y, z: Z }; grid = ng; undoS = []; redoS = []; $('#pname').value = o.name || 'Untitled build';
+  size = { x: X, y: Y, z: Z }; grid = ng; undoS = []; redoS = []; setSel(null); cancelPaste(); $('#pname').value = o.name || 'Untitled build';
   syncSizeInputs(); buildFrame(); setLayer(Math.min(layer, Y - 1)); focusCam(); dirty = true;
   if (missing) toast(`${missing} blocks used block types missing from your data and were dropped`, true);
 }
@@ -715,13 +822,13 @@ function applyData(nd) {
   if (nd.blocks.length > 255) throw new Error('Max 255 blocks');
   const remap = [0, ...mats.map(m => nd.blocks.findIndex(b => b.id === m.id) + 1)];
   for (let i = 0; i < grid.length; i++) { const g = grid[i]; if (g) { const m = remap[g & 255]; grid[i] = m ? (m | (g & 0xFF00)) : 0; } }
-  data = nd; if (!data.items) data.items = {}; mats = data.blocks; undoS = []; redoS = [];
+  data = nd; if (!data.items) data.items = {}; mats = data.blocks; undoS = []; redoS = []; clip = null; cancelPaste(); updateSelUI();
   store.set('ecoplanner.data', JSON.stringify(data));
   makeThreeMats(); buildPalette(); dirty = true;
 }
 $('#bData').onclick = () => openModal({
   title: 'Block data (blocks + crafting recipes)',
-  help: 'Blocks: id, name, cat, color, optional alpha (0-1 for glass), shapes = shape ids allowed (cube, slab, slabtop, stair, ramp, corner, inner, pillar, wall; omit = all), item = name of the crafted item it places. "items" holds recipes: out = units per craft, in = ingredients per craft; anything not listed there is a raw resource. Existing builds are matched by block id. shapeCost = items used per placed block of each shape (default 1).',
+  help: 'Blocks: id, name, cat, color, optional alpha (0-1 for glass), shapes = shape ids allowed (cube, slab, slabtop, stair, ramp, corner, inner, pillar, wall; omit = all), item = name of the crafted item it places. "items" holds recipes: out = units per craft, in = ingredients per craft; anything not listed there is a raw resource. Existing builds are matched by block id. shapeCost = items used per placed block of each shape (default 1); it can be set globally or inside a single block entry to override the global value for that material.',
   text: JSON.stringify(data, null, 2), ok: 'Apply',
   onOk: t => { try { applyData(JSON.parse(t)); closeModal(); toast('Block data applied'); } catch (err) { toast(err.message, true); } },
   alt: 'Reset to starter set', onAlt: () => { if (confirm('Reset to starter data?')) { applyData(structuredClone(DEFAULT_DATA)); closeModal(); toast('Reset'); } }
@@ -804,7 +911,7 @@ addEventListener('keydown', e => { if (e.key === 'Tab' && !typing()) { e.prevent
 { const sv = store.get('ecoplanner.panels'); if (sv !== null) setPanels(sv.includes('L'), sv.includes('R')); }
 
 /* init */
-makeThreeMats(); buildPalette(); buildShapes(); buildFrame(); syncSizeInputs(); setLayer(0); resize();
+makeThreeMats(); buildPalette(); buildShapes(); updateSelUI(); buildFrame(); syncSizeInputs(); setLayer(0); resize();
 try { const a = store.get('ecoplanner.autosave'); if (a) deserialize(JSON.parse(a)); else focusCam(); } catch { focusCam(); }
-window.__eco = { get grid() { return grid; }, get size() { return size; }, rebuild, setLayer, camera, controls };
+window.__eco = { get grid() { return grid; }, get size() { return size; }, get clip() { return clip; }, get sel() { return sel; }, setSel, rebuild, setLayer, camera, controls };
 loop();
