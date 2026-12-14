@@ -1152,6 +1152,8 @@ function hideDlg(id) { $('#' + id).style.display = 'none'; if (dlgOpener && dlgO
 const DLGS = { modal: () => closeModal(), shareModal: () => closeShare(), helpModal: () => closeHelp() };
 function openHelp() { showDlg('helpModal'); }
 function closeHelp() { hideDlg('helpModal'); }
+$('#verTag').textContent = 'v' + __APP_VERSION__;
+$('#bVer').onclick = () => window.open('https://github.com/Giroik/ECO-building-planner', '_blank', 'noopener');
 $('#bHelp').onclick = openHelp; $('#helpClose').onclick = closeHelp;
 $('#helpModal').onclick = e => { if (e.target.id === 'helpModal') closeHelp(); };
 addEventListener('keydown', e => {
