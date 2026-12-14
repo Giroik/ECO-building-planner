@@ -100,7 +100,7 @@ let cur = 1, curShape = 0, curRot = 0, tool = 'place', layer = 0, slice = false,
 let undoS = [], redoS = [];
 let dirty = true, needsRender = true;
 let counts = [], shapeCounts = [];
-let hover = null, boxA = null, stroke = null;
+let hover = null, boxA = null, boxB = null, stroke = null;   // boxB: 2nd corner of the 3-click box select
 
 const idx = (x, y, z) => (y * size.z + z) * size.x + x;
 const inB = (x, y, z) => x >= 0 && y >= 0 && z >= 0 && x < size.x && y < size.y && z < size.z;
@@ -414,6 +414,16 @@ function lineCells(a, b, lockAxis) {
 const lineTarget = () => hover && (tool === 'erase' ? (hover.hit || hover.place) : hover.place);
 const allowed = (m, sIdx) => { const b = mats[m - 1]; return sIdx === 0 || !b || !b.shapes || b.shapes.includes(SHAPES[sIdx].id); };
 const curVal = () => mk(cur, curShape, SHAPES[curShape].dir ? curRot : 0);
+// Height for the 3rd select click: where the mouse ray passes closest to the vertical line through footprint corner (bx, bz)
+function heightAt(e, bx, bz, fallback) {
+  const r = cv.getBoundingClientRect();
+  ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const o = ray.ray.origin, d = ray.ray.direction, den = 1 - d.y * d.y;
+  if (den < 1e-4) return fallback;
+  const w0 = [o.x - (bx + 0.5), o.y, o.z - (bz + 0.5)], d0 = d.x * w0[0] + d.y * w0[1] + d.z * w0[2];
+  return Math.min(size.y - 1, Math.max(0, Math.floor((w0[1] - d.y * d0) / den)));
+}
 function boxTarget() { return tool === 'boxerase' || tool === 'select' ? (hover && (hover.hit || hover.place)) : (hover && hover.place); }
 function doBox(a, b) {
   const batch = [];
@@ -512,27 +522,95 @@ let pasteCells = null;
 const PASTE_PREVIEW_MAX = 30000;
 function updateSelUI() {
   const n = clip ? clip.cells.reduce((t, v) => t + (v ? 1 : 0), 0) : 0;
-  $('#selInfo').textContent = (sel ? `Selection ${sel.hi[0] - sel.lo[0] + 1}×${sel.hi[1] - sel.lo[1] + 1}×${sel.hi[2] - sel.lo[2] + 1}` : 'No selection') +
+  $('#selInfo').textContent = (sel ? (sel.mask ? `Structure ${sel.mask.size} blocks, ` : 'Selection ') + `${sel.hi[0] - sel.lo[0] + 1}×${sel.hi[1] - sel.lo[1] + 1}×${sel.hi[2] - sel.lo[2] + 1}` : 'No selection') +
     (clip ? ` · Clipboard ${clip.w}×${clip.h}×${clip.d} (${n} blocks)` : '');
   $('#bCopy').disabled = $('#bCut').disabled = $('#bDel').disabled = !sel;
   $('#bPaste').disabled = !clip;
   $('#bFlipX').disabled = $('#bFlipZ').disabled = $('#bRot90').disabled = !clip && !sel;
 }
-function setSel(a, b) {
+/* Move gizmo: X/Y/Z arrows on the selection; drag an arrow to move the selected blocks along that axis */
+const gizmo = new THREE.Group(); gizmo.visible = false; scene.add(gizmo);
+const GIZ_COL = [0xe53935, 0x43a047, 0x1e88e5];   // X red, Y green, Z blue
+const gizArrows = GIZ_COL.map((c, k) => {
+  const m = new THREE.MeshBasicMaterial({ color: c, depthTest: false, transparent: true });
+  const g = new THREE.Group(), shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 2.2, 10), m), head = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.9, 14), m);
+  const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 3.2, 8), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 1.7;   // fat invisible grab area
+  shaft.position.y = 1.1; head.position.y = 2.65; g.add(shaft, head, hit); g.renderOrder = 10; shaft.renderOrder = head.renderOrder = 10;
+  const w = new THREE.Group(); w.add(g); w.userData.axis = k;
+  g.rotation[k === 0 ? 'z' : k === 2 ? 'x' : 'y'] = k === 0 ? -Math.PI / 2 : k === 2 ? Math.PI / 2 : 0;
+  gizmo.add(w); return w;
+});
+let giz = null;   // active drag: { k, s0, d }
+function updateGizmo() {
+  if (!sel || pasting) { gizmo.visible = false; return; }
+  const off = [0, 0, 0]; if (giz) off[giz.k] = giz.d;
+  const c = [0, 1, 2].map(k => (sel.lo[k] + sel.hi[k] + 1) / 2 + off[k]);
+  gizmo.position.set(c[0], c[1], c[2]); selBox.position.set(c[0], c[1], c[2]);
+  gizArrows.forEach((w, k) => { w.position.set(0, 0, 0); w.position.setComponent(k, (sel.hi[k] - sel.lo[k] + 1) / 2 + 0.1); });
+  gizmo.visible = true; needsRender = true;
+}
+function axisParam(e, k) {   // where along axis k (through the selection centre) the mouse ray comes closest
+  const r = cv.getBoundingClientRect();
+  ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const o = ray.ray.origin, d = [ray.ray.direction.x, ray.ray.direction.y, ray.ray.direction.z], oa = [o.x, o.y, o.z];
+  const w0 = [0, 1, 2].map(i => oa[i] - (sel.lo[i] + sel.hi[i] + 1) / 2), d0 = d[0] * w0[0] + d[1] * w0[1] + d[2] * w0[2], den = 1 - d[k] * d[k];
+  return den < 1e-4 ? 0 : (w0[k] - d[k] * d0) / den;
+}
+function gizmoHit(e) {
+  if (!sel || !gizmo.visible) return -1;
+  const r = cv.getBoundingClientRect();
+  ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const h = ray.intersectObjects(gizmo.children, true)[0];
+  for (let o = h && h.object; o; o = o.parent) if (o.userData.axis !== undefined) return o.userData.axis;
+  return -1;
+}
+function dragMove(e) {
+  const k = giz.k, X = size.x, Z = size.z, lim = [X, size.y, Z][k];
+  const d = Math.round(axisParam(e, k) - giz.s0), lo = sel.lo[k], hi = sel.hi[k];
+  giz.d = Math.max(-lo, Math.min(lim - 1 - hi, d)); updateGizmo();
+}
+function moveSelection(k, d) {
+  const { lo, hi, mask } = sel, X = size.x, Z = size.z, step = [1, X * Z, X][k] * d, moved = [];
+  for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) for (let x = lo[0]; x <= hi[0]; x++) {
+    const i = idx(x, y, z); if (grid[i] && (!mask || mask.has(i))) moved.push(i, grid[i]);
+  }
+  const batch = []; for (let n = 0; n < moved.length; n += 2) setCell(moved[n], 0, batch);
+  const nm = mask ? new Set() : null;
+  for (let n = 0; n < moved.length; n += 2) { setCell(moved[n] + step, moved[n + 1], batch); if (nm) nm.add(moved[n] + step); }
+  commit(batch);
+  const a = lo.slice(), b = hi.slice(); a[k] += d; b[k] += d; setSel(a, b, nm);
+}
+function setSel(a, b, mask) {
   if (!a) { sel = null; selBox.visible = false; }
   else {
     const lo = [0, 1, 2].map(k => Math.min(a[k], b[k])), hi = [0, 1, 2].map(k => Math.max(a[k], b[k]));
-    sel = { lo, hi };
+    sel = { lo, hi, mask: mask || null };
     selBox.scale.set(hi[0] - lo[0] + 1.02, hi[1] - lo[1] + 1.02, hi[2] - lo[2] + 1.02);
     selBox.position.set((lo[0] + hi[0] + 1) / 2, (lo[1] + hi[1] + 1) / 2, (lo[2] + hi[2] + 1) / 2);
     selBox.visible = true;
   }
-  updateSelUI(); needsRender = true;
+  updateSelUI(); updateGizmo(); needsRender = true;
+}
+// Select the whole structure of face-connected blocks that contains cell i
+function selectConnected(i0) {
+  const X = size.x, Z = size.z, XZ = X * Z, seen = new Set([i0]), stack = [i0];
+  let lo = [1e9, 1e9, 1e9], hi = [-1, -1, -1];
+  while (stack.length) {
+    const i = stack.pop(), x = i % X, z = Math.floor(i / X) % Z, y = Math.floor(i / XZ);
+    lo = [Math.min(lo[0], x), Math.min(lo[1], y), Math.min(lo[2], z)]; hi = [Math.max(hi[0], x), Math.max(hi[1], y), Math.max(hi[2], z)];
+    for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
+      const nx = x + dx, ny = y + dy, nz = z + dz; if (!inB(nx, ny, nz)) continue;
+      const n = idx(nx, ny, nz); if (grid[n] && !seen.has(n)) { seen.add(n); stack.push(n); }
+    }
+  }
+  setSel(lo, hi, seen); toast(`Selected structure: ${seen.size} blocks`);
 }
 function copySel(quiet) {
-  if (!sel) { toast('Select an area first (tool 6)', true); return false; }
+  if (!sel) { toast('Select an area first (tool 2 or 6)', true); return false; }
   const { lo, hi } = sel, w = hi[0] - lo[0] + 1, h = hi[1] - lo[1] + 1, d = hi[2] - lo[2] + 1, cells = new Uint16Array(w * h * d);
-  for (let y = 0; y < h; y++) for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) cells[(y * d + z) * w + x] = grid[idx(lo[0] + x, lo[1] + y, lo[2] + z)];
+  for (let y = 0; y < h; y++) for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) { const i = idx(lo[0] + x, lo[1] + y, lo[2] + z); if (!sel.mask || sel.mask.has(i)) cells[(y * d + z) * w + x] = grid[i]; }
   clip = { w, h, d, cells }; updateSelUI();
   if (!quiet) toast(`Copied ${w}×${h}×${d}`);
   return true;
@@ -540,8 +618,8 @@ function copySel(quiet) {
 function eraseSel() {
   if (!sel) return;
   const batch = [], { lo, hi } = sel;
-  for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) for (let x = lo[0]; x <= hi[0]; x++) setCell(idx(x, y, z), 0, batch);
-  commit(batch);
+  for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) for (let x = lo[0]; x <= hi[0]; x++) { const i = idx(x, y, z); if (!sel.mask || sel.mask.has(i)) setCell(i, 0, batch); }
+  commit(batch); setSel(null);
 }
 function buildPastePreview() {
   if (pasteCells) { pasteGroup.remove(pasteCells); pasteCells.dispose(); pasteCells = null; }
@@ -557,10 +635,10 @@ function buildPastePreview() {
 }
 function startPaste() {
   if (!clip) { toast('Nothing copied yet', true); return; }
-  pasting = true; boxA = null; boxPrev.visible = false; ghost.visible = false; buildPastePreview();
+  pasting = true; updateGizmo(); boxA = null; boxPrev.visible = false; ghost.visible = false; buildPastePreview();
   pasteGroup.visible = !!pasteAt; $('#status').textContent = 'Paste: click to place, Esc to finish'; needsRender = true;
 }
-function cancelPaste() { pasting = false; pasteGroup.visible = false; $('#status').textContent = '–'; needsRender = true; }
+function cancelPaste() { pasting = false; updateGizmo(); pasteGroup.visible = false; $('#status').textContent = '–'; needsRender = true; }
 function showPaste(t) {
   pasteAt = t; pasteGroup.visible = !!t;
   if (t) { pasteGroup.position.set(t[0], t[1], t[2]); $('#status').textContent = `Paste ${clip.w}×${clip.h}×${clip.d} at ${t[0]}, ${t[1]}, ${t[2]} · click to place · Esc to finish`; }
@@ -576,8 +654,55 @@ function doPaste(at) {
 }
 // Rotation after mirroring. Stairs/slopes face a direction; corners point at a diagonal; walls only care about parity.
 const flipRot = (sh, r, axis) => (sh === 3 || sh === 4) ? (axis === 'x' ? (4 - r) & 3 : (2 - r) & 3) : (sh === 5 || sh === 6) ? (axis === 'x' ? 3 - r : r ^ 1) : r;
+function flipInPlace(kind) {   // roll the selection 90° like a die, contents included: 'x' = left/right (about Z), 'z' = up/down (about X)
+  const { lo, hi, mask } = sel, w = hi[0] - lo[0] + 1, h = hi[1] - lo[1] + 1, d = hi[2] - lo[2] + 1;
+  const nd = kind === 'x' ? [h, w, d] : [w, d, h];
+  if (nd[0] > size.x || nd[1] > size.y || nd[2] > size.z) return toast('Does not fit in the build area', true);
+  const nlo = [0, 1, 2].map(k => Math.max(0, Math.min([size.x, size.y, size.z][k] - nd[k], k === 1 ? lo[1] : Math.floor((lo[k] + hi[k] + 1 - nd[k]) / 2))));   // x/z stay centred, bottom stays put
+  const moved = [];
+  for (let y = 0; y < h; y++) for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) {
+    const i = idx(lo[0] + x, lo[1] + y, lo[2] + z); if (!grid[i] || (mask && !mask.has(i))) continue;
+    const c = kind === 'x' ? [y, w - 1 - x, z] : [x, d - 1 - z, y];   // top face goes to the right / to the front
+    moved.push(i, idx(nlo[0] + c[0], nlo[1] + c[1], nlo[2] + c[2]), grid[i]);
+  }
+  const batch = [], nm = mask ? new Set() : null;
+  for (let n = 0; n < moved.length; n += 3) setCell(moved[n], 0, batch);
+  for (let n = 0; n < moved.length; n += 3) { setCell(moved[n + 1], moved[n + 2], batch); if (nm) nm.add(moved[n + 1]); }
+  commit(batch); setSel(nlo, nlo.map((v, k) => v + nd[k] - 1), nm);
+  toast(kind === 'x' ? 'Rolled left/right' : 'Rolled up/down');
+}
+function rollClip(kind) {   // same die-style roll as flipInPlace, applied to the clipboard
+  const { w, h, d, cells } = clip, nd = kind === 'x' ? [h, w, d] : [w, d, h], out = new Uint16Array(w * h * d);
+  for (let y = 0; y < h; y++) for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) {
+    const v = cells[(y * d + z) * w + x]; if (!v) continue;
+    const c = kind === 'x' ? [y, w - 1 - x, z] : [x, d - 1 - z, y];
+    out[(c[1] * nd[2] + c[2]) * nd[0] + c[0]] = v;
+  }
+  clip = { w: nd[0], h: nd[1], d: nd[2], cells: out };
+  startPaste(); updateSelUI();
+  toast(kind === 'x' ? 'Rolled left/right' : 'Rolled up/down');
+}
+function rotateInPlace() {   // turn the selection 90° around the vertical axis, contents included (stairs etc. turn too)
+  const { lo, hi, mask } = sel, w = hi[0] - lo[0] + 1, h = hi[1] - lo[1] + 1, d = hi[2] - lo[2] + 1;
+  if (d > size.x || w > size.z) return toast('Does not fit in the build area', true);
+  const nlo = [Math.max(0, Math.min(size.x - d, Math.floor((lo[0] + hi[0] + 1 - d) / 2))), lo[1], Math.max(0, Math.min(size.z - w, Math.floor((lo[2] + hi[2] + 1 - w) / 2)))];
+  const moved = [];
+  for (let y = 0; y < h; y++) for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) {
+    const i = idx(lo[0] + x, lo[1] + y, lo[2] + z); if (!grid[i] || (mask && !mask.has(i))) continue;
+    let v = grid[i]; const sh = (v >> 8) & 15; if (SHAPES[sh] && SHAPES[sh].dir) v = (v & 0x0FFF) | ((((v >> 12) & 3) + 1 & 3) << 12);
+    moved.push(i, idx(nlo[0] + z, lo[1] + y, nlo[2] + (w - 1 - x)), v);
+  }
+  const batch = [], nm = mask ? new Set() : null;
+  for (let n = 0; n < moved.length; n += 3) setCell(moved[n], 0, batch);
+  for (let n = 0; n < moved.length; n += 3) { setCell(moved[n + 1], moved[n + 2], batch); if (nm) nm.add(moved[n + 1]); }
+  commit(batch); setSel(nlo, [nlo[0] + d - 1, lo[1] + h - 1, nlo[2] + w - 1], nm);
+  toast('Rotated 90°');
+}
 function transformClip(kind) {
-  if (!clip || (sel && !pasting)) { if (!sel) { toast('Select an area first (tool 6)', true); return; } copySel(true); }
+  if (kind === 'rot' && sel && !pasting) return rotateInPlace();
+  if ((kind === 'x' || kind === 'z') && sel && !pasting) return flipInPlace(kind);
+  if ((kind === 'x' || kind === 'z') && clip) return rollClip(kind);   // pasting, or clipboard with no selection
+  if (!clip || (sel && !pasting)) { if (!sel) { toast('Select an area first (tool 2 or 6)', true); return; } copySel(true); }
   const { w, h, d, cells } = clip, rw = kind === 'rot' ? d : w, rd = kind === 'rot' ? w : d, out = new Uint16Array(w * h * d);
   for (let y = 0; y < h; y++) for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) {
     let v = cells[(y * d + j) * w + i]; if (!v) continue;
@@ -612,13 +737,14 @@ function updateHover(e) {
     const gk = cur + ':' + sIdx;
     if (ghost.userData.s !== gk) { const G = geoFor(cur, sIdx); ghost.geometry = G.g; ghostEdge.geometry = G.e; ghost.userData.s = gk; }
     ghost.rotation.y = sp && SHAPES[sIdx].dir ? curRot * Math.PI / 2 : 0;
-    const col = del ? 0xff5555 : tool === 'pick' || tool === 'select' ? 0xffd34d : new THREE.Color(mats[cur - 1].color);
+    const col = del ? 0xff5555 : tool === 'pick' || tool === 'select' || tool === 'selectcon' ? 0xffd34d : new THREE.Color(mats[cur - 1].color);
     ghost.material.color.set(col); ghostEdge.material.color.set(del ? 0xff5555 : 0xffffff);
     ghost.scale.setScalar(del ? 1.03 : 1.0);
-    $('#status').textContent = `cell ${t[0]}, ${t[1]}, ${t[2]}` + (hover.hit ? `  ·  ${mats[(grid[idx(...hover.hit)] & 255) - 1]?.name || ''}` : '') + (boxA ? '  ·  box: pick opposite corner' : '');
+    $('#status').textContent = `cell ${t[0]}, ${t[1]}, ${t[2]}` + (hover.hit ? `  ·  ${mats[(grid[idx(...hover.hit)] & 255) - 1]?.name || ''}` : '') + (boxA ? (tool === 'select' ? (boxB ? '  ·  box: click to set height' : '  ·  box: pick opposite corner') : '  ·  box: pick opposite corner') : '');
   } else { ghost.visible = false; $('#status').textContent = '–'; }
   if (boxA && (tool === 'boxfill' || tool === 'boxerase' || tool === 'select' || tool === 'figure')) {
-    const b = boxTarget();
+    let b = boxTarget();
+    if (tool === 'select') b = boxB ? [boxB[0], heightAt(e, boxB[0], boxB[2], boxA[1]), boxB[2]] : b && [b[0], boxA[1], b[2]];
     if (b) {
       const lo = [0, 1, 2].map(k => Math.min(boxA[k], b[k])), hi = [0, 1, 2].map(k => Math.max(boxA[k], b[k]) + 1);
       boxPrev.visible = true;
@@ -647,7 +773,10 @@ function updateHover(e) {
 
 cv.addEventListener('pointerdown', e => {
   if (e.button !== 0) return;
-  cv.focus(); updateHover(e);
+  cv.focus();
+  const gk = gizmoHit(e);   // grabbing a move arrow takes priority over the active tool
+  if (gk >= 0) { giz = { k: gk, s0: axisParam(e, gk), d: 0 }; cv.setPointerCapture(e.pointerId); ghost.visible = false; return; }
+  updateHover(e);
   if (pasting) { if (hover && hover.place) doPaste(hover.place); return; }
   if ((tool === 'place' || tool === 'erase') && e.shiftKey && hover) {
     const t = lineTarget();
@@ -661,14 +790,27 @@ cv.addEventListener('pointerdown', e => {
     if (t) { lineStart = t.slice(); updateHover(e); return; } // Shift+click with no start yet: set it
   }
   if (tool === 'place' || tool === 'erase') { cv.setPointerCapture(e.pointerId); stroke = []; applyHover(stroke); }
+  else if (tool === 'selectcon') { if (hover.hit) selectConnected(idx(...hover.hit)); else setSel(null); }
   else if (tool === 'pick') { if (hover.hit) { const v = grid[idx(...hover.hit)]; selectMat(v & 255); setShape((v >> 8) & 15, (v >> 12) & 3); setTool('place'); } }
+  else if (tool === 'select') {   // 3 clicks: corner, opposite corner on the floor of the box, then height
+    if (boxA && boxB) { setSel(boxA, [boxB[0], heightAt(e, boxB[0], boxB[2], boxA[1]), boxB[2]]); boxA = boxB = null; boxPrev.visible = false; }
+    else { const t = boxTarget(); if (!t) return; if (!boxA) { boxA = t.slice(); boxB = null; } else boxB = [t[0], boxA[1], t[2]]; }
+    updateHover(e);
+  }
   else {
     const t = boxTarget(); if (!t) return;
-    if (!boxA) boxA = t.slice(); else { if (tool === 'select') setSel(boxA, t); else if (tool === 'figure') { doFigure(boxA, t); figPrev.visible = false; } else doBox(boxA, t); boxA = null; boxPrev.visible = false; }
+    if (!boxA) boxA = t.slice(); else { if (tool === 'figure') { doFigure(boxA, t); figPrev.visible = false; } else doBox(boxA, t); boxA = null; boxPrev.visible = false; }
   }
 });
-cv.addEventListener('pointermove', e => { updateHover(e); if (stroke) applyHover(stroke); });
-cv.addEventListener('pointerup', () => { if (stroke) { commit(stroke); stroke = null; } });
+cv.addEventListener('pointermove', e => { if (giz) { dragMove(e); return; } updateHover(e); if (stroke) applyHover(stroke); });
+let rc = null;   // right click without dragging = deselect / cancel (right drag still orbits)
+cv.addEventListener('pointerdown', e => { rc = e.button === 2 ? [e.clientX, e.clientY] : null; });
+cv.addEventListener('pointerup', e => {
+  if (e.button !== 2 || !rc) return;
+  const moved = Math.hypot(e.clientX - rc[0], e.clientY - rc[1]) > 5; rc = null; if (moved) return;
+  if (pasting) cancelPaste(); else if (boxA) { boxA = boxB = null; boxPrev.visible = false; figPrev.visible = false; needsRender = true; } else setSel(null);
+});
+cv.addEventListener('pointerup', () => { if (giz) { const g = giz; giz = null; if (g.d) moveSelection(g.k, g.d); else updateGizmo(); return; } if (stroke) { commit(stroke); stroke = null; } });
 cv.addEventListener('pointerleave', () => { if (!stroke) { ghost.visible = false; needsRender = true; } });
 
 /* ------------------------------ UI ------------------------------ */
@@ -760,9 +902,10 @@ addEventListener('keydown', e => {
   else if (e.key === 'Escape') { if (pasting) cancelPaste(); else if (boxA) { boxA = null; boxPrev.visible = false; figPrev.visible = false; needsRender = true; } else setSel(null); }
   else if (e.key === 'Delete' && sel) eraseSel();
   else if (e.key.toLowerCase() === 'f') focusCam();
+  else if (e.key.toLowerCase() === 'r' && !e.ctrlKey && (sel || pasting)) transformClip('rot');   // R rotates the selection / paste preview
   else if (e.key.toLowerCase() === 'r' && !e.ctrlKey) setShape(curShape, curRot + (e.shiftKey ? 3 : 1));
   else if (e.key.toLowerCase() === 't' && !e.ctrlKey) { let n = curShape; for (let k = 0; k < SHAPES.length; k++) { n = (n + (e.shiftKey ? SHAPES.length - 1 : 1)) % SHAPES.length; if (allowed(cur, n)) break; } setShape(n, curRot); }
-  else if ('123456'.includes(e.key) && e.key) setTool(['place', 'erase', 'pick', 'boxfill', 'boxerase', 'select'][+e.key - 1]);
+  else if ('123456'.includes(e.key) && e.key) setTool(['place', 'selectcon', 'erase', 'pick', 'boxerase', 'select'][+e.key - 1]);
 });
 
 /* size */
@@ -858,14 +1001,104 @@ function download(name, text) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
   a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-$('#bExport').onclick = () => download(($('#pname').value || 'build').replace(/[^\w\- ]+/g, '_') + '.ecoplan.json', JSON.stringify(serialize()));
-$('#bImport').onclick = () => $('#file').click();
+$('#bExport').onclick = async () => {
+  const name = ($('#pname').value || 'build').replace(/[^\w\- ]+/g, '_') + '.ecoplan.json', text = JSON.stringify(serialize());
+  if (!window.showSaveFilePicker) return download(name, text);
+  try {   // Save-as dialog: choose folder and file name
+    const fh = await showSaveFilePicker({ suggestedName: name, id: 'ecoexport', types: [{ description: 'Eco Planner build', accept: { 'application/json': ['.json'] } }] });
+    const w = await fh.createWritable(); await w.write(text); await w.close(); toast('Exported ' + fh.name);
+  } catch (err) { if (err.name !== 'AbortError') toast('Export failed: ' + err.message, true); }
+};
+/* Save to a "saves" folder (File System Access API; falls back to a download). Updates the file if it changed, else creates it. */
+const idb = (mode, fn) => new Promise((res, rej) => {
+  const o = indexedDB.open('ecoplanner', 1); o.onupgradeneeded = () => o.result.createObjectStore('kv');
+  o.onerror = () => rej(o.error);
+  o.onsuccess = () => { const r = fn(o.result.transaction('kv', mode).objectStore('kv')); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); };
+});
+async function savesDir() {
+  let h = null; try { h = await idb('readonly', st => st.get('savesDir')); } catch {}
+  const prev = h;
+  if (h && (await h.queryPermission({ mode: 'readwrite' })) !== 'granted' && (await h.requestPermission({ mode: 'readwrite' })) !== 'granted') h = null;
+  if (!h) {
+    toast('Pick your project folder (or its "saves" folder)');
+    h = await showDirectoryPicker({ id: 'ecosaves', mode: 'readwrite', startIn: prev || 'documents' });
+    if (h.name.toLowerCase() !== 'saves') h = await h.getDirectoryHandle('saves', { create: true });
+    try { await idb('readwrite', st => st.put(h, 'savesDir')); } catch {}
+  }
+  return h;
+}
+async function saveToFolder() {
+  const name = ($('#pname').value || 'build').replace(/[^\w\- ]+/g, '_') + '.ecoplan.json', text = JSON.stringify(serialize());
+  if (!window.showDirectoryPicker) { download(name, text); toast('Saved (downloaded ' + name + ')'); return true; }
+  try {
+    const dir = await savesDir(); let old = null;
+    try { old = await (await (await dir.getFileHandle(name)).getFile()).text(); } catch {}
+    if (old === text) { toast('Already up to date: saves/' + name); return true; }
+    const w = await (await dir.getFileHandle(name, { create: true })).createWritable(); await w.write(text); await w.close();
+    toast((old === null ? 'Created saves/' : 'Updated saves/') + name); return true;
+  } catch (err) { if (err.name !== 'AbortError') toast('Save failed: ' + err.message, true); return false; }
+}
+$('#bSave').onclick = saveToFolder;
+addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyS') { e.preventDefault(); saveToFolder(); } });
+/* Saves menu: list builds in the saves folder */
+const savesMenu = $('#savesMenu');
+const hideSaves = () => { savesMenu.style.display = 'none'; $('#bSaves').classList.remove('on'); };
+$('#bSaves').onclick = async () => {
+  if (savesMenu.style.display === 'block') return hideSaves();
+  if (!window.showDirectoryPicker) return toast('Needs Chrome or Edge; use Open… instead', true);
+  try {
+    const dir = await savesDir(), files = [];
+    for await (const [n, h] of dir.entries()) if (h.kind === 'file' && n.endsWith('.json')) files.push([n, h]);
+    files.sort((a, b) => a[0].localeCompare(b[0]));
+    savesMenu.innerHTML = '';
+    if (!files.length) savesMenu.innerHTML = '<i>No saves yet. Press Save first.</i>';
+    for (const [n, h] of files) {
+      const row = document.createElement('div'); row.className = 'sv';
+      const b = document.createElement('button'); b.textContent = n.replace(/\.ecoplan\.json$|\.json$/, '');
+      b.onclick = async () => { try { deserialize(JSON.parse(await (await h.getFile()).text())); toast('Opened ' + b.textContent); } catch (err) { toast(err.message, true); } hideSaves(); };
+      const d = document.createElement('button'); d.textContent = '🗑'; d.title = 'Delete this save'; d.className = 'del';
+      d.onclick = async () => {
+        if (!confirm('Delete "' + b.textContent + '" from the saves folder? This cannot be undone.')) return;
+        try { await dir.removeEntry(n); row.remove(); toast('Deleted ' + b.textContent); if (!savesMenu.children.length) savesMenu.innerHTML = '<i>No saves yet. Press Save first.</i>'; }
+        catch (err) { toast('Delete failed: ' + err.message, true); }
+      };
+      row.append(b, d); savesMenu.appendChild(row);
+    }
+    const r = $('#bSaves').getBoundingClientRect();
+    savesMenu.style.top = r.bottom + 4 + 'px'; savesMenu.style.left = Math.max(4, Math.min(r.right - 230, innerWidth - 234)) + 'px';
+    savesMenu.style.display = 'block'; $('#bSaves').classList.add('on');
+  } catch (err) { if (err.name !== 'AbortError') toast(err.message, true); }
+};
+addEventListener('mousedown', e => { if (!e.target.closest('#savesMenu, #bSaves')) hideSaves(); });
+addEventListener('keydown', e => { if (e.key === 'Escape') hideSaves(); });
+$('#bImport').onclick = async () => {
+  if (!window.showOpenFilePicker) return $('#file').click();
+  try {
+    let h; try { h = await idb('readonly', st => st.get('savesDir')); } catch {}
+    const [fh] = await showOpenFilePicker({ id: 'ecosaves', startIn: h || 'documents', types: [{ description: 'Eco Planner build', accept: { 'application/json': ['.json'] } }] });
+    deserialize(JSON.parse(await (await fh.getFile()).text())); toast('Opened');
+  } catch (err) { if (err.name !== 'AbortError') toast(err.message, true); }
+};
 $('#file').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   try { deserialize(JSON.parse(await f.text())); toast('Imported'); } catch (err) { toast(err.message, true); }
   e.target.value = '';
 };
-$('#bNew').onclick = () => { if (grid.some(v => v) && !confirm('Clear the current build?')) return; grid.fill(0); undoS = []; redoS = []; dirty = true; };
+async function freeUntitled() {   // first unused "Untitled N" (fills gaps) among files in the saves folder
+  const used = new Set();
+  try {
+    const h = await idb('readonly', st => st.get('savesDir'));
+    if (h && (await h.queryPermission({ mode: 'readwrite' })) === 'granted')
+      for await (const [n] of h.entries()) { const m = /^Untitled (\d+)\.ecoplan\.json$/i.exec(n); if (m) used.add(+m[1]); }
+  } catch {}
+  let n = 1; while (used.has(n)) n++;
+  return 'Untitled ' + n;
+}
+$('#bNew').onclick = async () => {
+  if (grid.some(v => v) && !confirm('Clear the current build?')) return;
+  grid.fill(0); undoS = []; redoS = []; dirty = true;
+  $('#pname').value = await freeUntitled(); scheduleSave();
+};
 
 /* share code */
 const b64 = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
@@ -895,13 +1128,23 @@ $('#mClose').onclick = closeModal;
 $('#modal').onclick = e => { if (e.target.id === 'modal') closeModal(); };
 
 $('#bShare').onclick = async () => {
-  const code = await makeCode();
-  openModal({
-    title: 'Share code', help: 'Copy this code and send it to a friend. To load someone else\'s build, paste their code here and press Load.',
-    text: code, ok: 'Copy code', onOk: t => copyText(t), alt: 'Load from code',
-    onAlt: async t => { try { deserialize(await readCode(t)); closeModal(); toast('Loaded'); } catch (err) { toast(err.message, true); } }
-  });
+  $('#shMine').value = await makeCode(); $('#shTheirs').value = ''; $('#shareModal').style.display = 'flex';
 };
+const closeShare = () => $('#shareModal').style.display = 'none';
+$('#shClose').onclick = closeShare;
+$('#shareModal').onclick = e => { if (e.target.id === 'shareModal') closeShare(); };
+$('#shCopy').onclick = () => {
+  copyText($('#shMine').value);
+  const f = $('#shMine'); f.classList.add('flash'); setTimeout(() => f.classList.remove('flash'), 150);
+};
+async function loadTheirs(saveFirst) {
+  const t = $('#shTheirs').value.trim(); if (!t) return toast('Paste a share code first', true);
+  let o; try { o = await readCode(t); } catch (err) { return toast(err.message, true); }
+  if (saveFirst && !(await saveToFolder())) return;   // keep the current project if saving failed
+  try { deserialize(o); closeShare(); toast('Loaded'); } catch (err) { toast(err.message, true); }
+}
+$('#shLoad').onclick = () => loadTheirs(false);
+$('#shSaveLoad').onclick = () => loadTheirs(true);
 
 /* data editor */
 function applyData(nd) {
@@ -915,13 +1158,13 @@ function applyData(nd) {
   store.set('ecoplanner.data', JSON.stringify(data));
   makeThreeMats(); buildPalette(); dirty = true;
 }
-$('#bData').onclick = () => openModal({
+$('#bData')?.addEventListener('click', () => openModal({
   title: 'Block data (blocks + crafting recipes)',
   help: 'Blocks: id, name, cat, color, optional alpha (0-1 for glass), shapes = shape ids allowed (cube, slab, slabtop, stair, ramp, corner, inner, pillar, wall; omit = all), item = name of the crafted item it places. "items" holds recipes: out = units per craft, in = ingredients per craft; anything not listed there is a raw resource. Existing builds are matched by block id. shapeCost = items used per placed block of each shape (default 1); it can be set globally or inside a single block entry to override the global value for that material.',
   text: JSON.stringify(data, null, 2), ok: 'Apply',
   onOk: t => { try { applyData(JSON.parse(t)); closeModal(); toast('Block data applied'); } catch (err) { toast(err.message, true); } },
   alt: 'Reset to starter set', onAlt: () => { if (confirm('Reset to starter data?')) { applyData(structuredClone(DEFAULT_DATA)); closeModal(); toast('Reset'); } }
-});
+}));
 
 /* ------------------------------ printing ------------------------------ */
 function printBlueprints() {
@@ -972,7 +1215,6 @@ function printBlueprints() {
   }
   document.body.classList.add('printing'); window.print(); document.body.classList.remove('printing');
 }
-$('#bPrint').onclick = () => { if (dirty) rebuild(); printBlueprints(); };
 
 /* ------------------------------ misc ------------------------------ */
 let toastT = 0;
@@ -1002,5 +1244,5 @@ addEventListener('keydown', e => { if (e.key === 'Tab' && !typing()) { e.prevent
 /* init */
 makeThreeMats(); buildPalette(); buildShapes(); updateSelUI(); refreshFigUI(); buildFrame(); syncSizeInputs(); setLayer(0); resize();
 try { const a = store.get('ecoplanner.autosave'); if (a) deserialize(JSON.parse(a)); else focusCam(); } catch { focusCam(); }
-window.__eco = { get grid() { return grid; }, get size() { return size; }, get clip() { return clip; }, get sel() { return sel; }, setSel, rebuild, setLayer, camera, controls };
+window.__eco = { selectConnected, get grid() { return grid; }, get size() { return size; }, get clip() { return clip; }, get sel() { return sel; }, setSel, rebuild, setLayer, camera, controls };
 loop();
