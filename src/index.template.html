@@ -93,10 +93,35 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 #modal textarea{height:50vh;font-family:Consolas,monospace;font-size:12px;width:100%;white-space:pre}
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#2f6b3a;padding:8px 14px;border-radius:6px;display:none;z-index:20}
 #toast.err{background:#8a3030}
+[hidden]{display:none!important}
+#tourDim{position:fixed;inset:0;width:100%;height:100%;z-index:23;pointer-events:none}
+#tourRing{position:fixed;z-index:24;pointer-events:none;border-radius:10px;box-shadow:0 0 0 2px #b8c9a6;transition:left .2s,top .2s,width .2s,height .2s}
+@media (prefers-reduced-motion:reduce){#tourRing{transition:none}}
+#tourCard{position:fixed;z-index:25;width:min(340px,calc(100vw - 16px));background:#fff;color:#1b1b1b;border-radius:14px;box-shadow:0 8px 28px #000a;padding:0;overflow:hidden}
+#tourCard .th{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-bottom:1px solid #e6e8eb;font-size:12px;color:#5b6470}
+#tourBarWrap{height:4px;background:#e6e8eb}
+#tourBar{height:100%;background:#4a6a3a;transition:width .2s}
+#tourCard .tb{padding:12px 14px}
+#tourTitle{margin:0 0 6px;font-size:16px}
+#tourTitle:focus-visible{outline:2px solid #2b7de9;outline-offset:2px}
+#tourText{margin:0;color:#2c333a;font-size:13px;line-height:1.45}
+#tourGoal{margin:8px 0 0;padding:6px 8px;background:#f1f2f4;border-radius:8px;font-weight:600;color:#2c333a}
+#tourCard .tf{display:flex;align-items:center;gap:6px;padding:8px 12px 12px}
+#tourCard button{background:#f1f2f4;color:#1b1b1b;border:1px solid #c9ced4;border-radius:8px;box-shadow:none}
+#tourCard button:hover:not(:disabled){background:#e6e9ed}
+#tourCard button#tourNext{background:#3f4b39;color:#dae7cc;border-color:#3f4b39;font-weight:600}
+#tourCard button#tourNext:hover{background:#485541}
+#tourCard :focus-visible{outline-color:#2b7de9}
+#tourProg{flex:1;font-size:12px;color:#5b6470}
+#tourOffer{position:fixed;z-index:25;left:50%;bottom:18px;transform:translateX(-50%);width:min(420px,calc(100vw - 16px));background:#fff;color:#1b1b1b;border-radius:14px;box-shadow:0 8px 28px #000a;padding:12px 14px}
+#tourOffer p{margin:0 0 8px;font-size:13px}
+#tourOffer button{background:#f1f2f4;color:#1b1b1b;border:1px solid #c9ced4;border-radius:8px;box-shadow:none}
+#tourOffer button.pri{background:#3f4b39;color:#dae7cc;border-color:#3f4b39;font-weight:600}
+#tourOffer :focus-visible{outline-color:#2b7de9}
 #print{display:none;background:#fff;color:#000}
 @media print{
   body.printing{background:#fff;overflow:visible;height:auto}
-  body.printing #app,body.printing #modal,body.printing #shareModal,body.printing #helpModal,body.printing #toast{display:none!important}
+  body.printing #tourDim,body.printing #tourCard,body.printing #tourRing,body.printing #tourOffer,body.printing #app,body.printing #modal,body.printing #shareModal,body.printing #helpModal,body.printing #toast{display:none!important}
   body.printing #print{display:block}
   #print .pl{page-break-after:always;padding:10px}
   #print canvas{max-width:100%}
@@ -254,8 +279,21 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
   <dt><kbd>Ctrl</kbd>+<kbd>S</kbd></dt><dd>Save</dd>
   <dt><kbd>,</kbd> / <kbd>.</kbd></dt><dd>Hide or show the tools panel / shopping list panel</dd>
   <dt><kbd>?</kbd></dt><dd>Open this help</dd></dl>
-  <div class="row"><span class="sp"></span><button id="helpClose">Close</button></div>
+  <div class="row"><button id="bTour">Start tutorial</button><span class="sp"></span><button id="helpClose">Close</button></div>
 </div></div>
+<svg id="tourDim" aria-hidden="true" hidden><defs><mask id="tourMask"><rect width="100%" height="100%" fill="#fff"/><g id="tourCuts" fill="#000"></g></mask></defs><rect width="100%" height="100%" fill="#000a" mask="url(#tourMask)"/></svg>
+<div id="tourRing" hidden></div>
+<div id="tourCard" role="dialog" aria-labelledby="tourTitle" aria-describedby="tourText" hidden>
+  <div class="th"><span id="tourPhase"></span><button id="tourExit" title="Exit the tutorial (Esc)">Exit tour</button></div>
+  <div id="tourBarWrap" aria-hidden="true"><div id="tourBar"></div></div>
+  <div class="tb"><h2 id="tourTitle" tabindex="-1"></h2><p id="tourText"></p><p id="tourGoal" hidden></p></div>
+  <div class="tf"><span id="tourProg"></span><button id="tourBack">Back</button><button id="tourSkip" title="Skip this step">Skip step</button><button id="tourNext">Next</button></div>
+  <div id="tourLive" class="sr" role="status" aria-live="polite"></div>
+</div>
+<div id="tourOffer" role="region" aria-label="Tutorial" hidden>
+  <p><b>New here?</b> Take a short tour of the planner. It uses a practice build, so your project stays safe.</p>
+  <div class="row"><button id="tourOfferStart" class="pri">Start tour</button><button id="tourOfferNo">No thanks</button></div>
+</div>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script>/*__BUNDLE__*/</script>
