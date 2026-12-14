@@ -2,7 +2,6 @@
 
 # 🏗️ Eco Planner
 
-**Plan your Eco builds in 3D and know exactly what to gather before you place a single block.**
 
 <!-- Add a banner image or demo GIF here -->
 
@@ -31,11 +30,10 @@
 
 ## 🚀 Quick start
 
-1. Download or copy the project folder.
-2. Double-click **`index.html`**.
-3. It opens in your browser. Start building.
-
-That is all. No installation, no internet needed. Chrome or Edge is recommended (they can save straight into a folder, see [Saving](#-saving-opening-and-sharing)).
+1. Go to the [latest release](https://github.com/Giroik/ECO-building-planner/releases/latest) and download **`index.html`** from the **Assets** list at the bottom.
+2. Save it anywhere on your computer. It is the whole program, you do not need the zip or any other file.
+3. Double-click **`index.html`**.
+4. It opens in your browser. Start building.
 
 ---
 
@@ -106,7 +104,7 @@ Pick a **block** from the palette and a **shape** (cube, floors, stairs, slope, 
 | **Select** | `2` | See [Selecting and editing](#-selecting-and-editing) |
 | **Erase** | `3` | Left-click to remove a block |
 | **Pick** | `4` | Click a block to take its material and shape |
-| **Box erase** | `5` | Click a corner, the opposite corner, then set the height (3 clicks) to clear an area |
+| **Box erase** | `5` | Click two corners to clear an area |
 | **Select with box** | `6` | See [Selecting and editing](#-selecting-and-editing) |
 
 Shapes that have a direction (stairs, slopes) can be turned with `R` or the **Rotate** button, and `T` cycles to the next shape.
@@ -146,7 +144,7 @@ Open the **Figures** button at the top-left of the 3D view for ready-made shapes
 | Delete | Button or `Delete` key |
 | **Move** | Drag the colored arrows on the box: 🔴 X, 🟢 Y, 🔵 Z |
 | **Rotate 90°** | Button or `R`, turns around the vertical axis |
-| **Flip ↔ / ↕** | Rolls the selection 90° like a die (left/right, up/down). Hotkeys: `←` `→` `↑` `↓` |
+| **Flip ↔ / ↕** | Rolls the selection 90° like a die (left/right, up/down) |
 | Deselect | `Esc`, **Deselect** button, or right-click |
 
 Rotate and Flip also work on **copied** blocks: press Paste, rotate the preview, then click to place it.
@@ -217,7 +215,6 @@ Your build is also autosaved in the browser. The `saves` folder is ignored by gi
 
 - Recipe data comes from the Eco wiki, shape names from ecogame.carbonitex.dev (Eco 14.3).
 - Stairs, slopes and slabs keep their direction when rolled sideways, because the planner has no sideways version of them.
-- Saving into a folder needs Chrome or Edge. Other browsers download the file instead.
 
 ## 📄 License
 
