@@ -30,9 +30,10 @@
 
 ## 🚀 Quick start
 
-1. Download or copy the project folder.
-2. Double-click **`index.html`**.
-3. It opens in your browser. Start building.
+1. Go to the [latest release](https://github.com/Giroik/ECO-building-planner/releases/latest) and download **`index.html`** from the **Assets** list at the bottom.
+2. Save it anywhere on your computer. It is the whole program, you do not need the zip or any other file.
+3. Double-click **`index.html`**.
+4. It opens in your browser. Start building.
 
 ---
 
