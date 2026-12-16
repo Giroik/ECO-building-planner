@@ -11,7 +11,7 @@ import { initTutorial } from './tutorial.js';   // real Eco block meshes, genera
    further; anything else counts as a raw resource.
 ---------------------------------------------------------------- */
 const DEFAULT_DATA = {
-  dataVersion: 'recipes: wiki.play.eco 2026-12-13; shapes: ecogame.carbonitex.dev (Eco 14.3)',
+  dataVersion: 'recipes: wiki.play.eco 2026-12-13; shapes: ecogame.carbonitex.dev (Eco 14.3) + Window (all materials)',
   // block.shapes = shape ids allowed for that material (omit = all). Lists marked 'and N more' on the source site were truncated, so a few may be incomplete.
   // Items consumed per placed block of each shape (1 = one block item per placed shape; UNVERIFIED assumption, edit if the game differs).
   shapeCost: { slab: 1, slabtop: 1, stair: 1, ramp: 1, corner: 1, inner: 1, pillar: 1, wall: 1 },
@@ -60,22 +60,22 @@ const DEFAULT_DATA = {
     'Crushed Iron Ore':   { out: 1,  in: { 'Iron Ore': 12 },                                    at: 'Arrastra', skill: 'Mining 1' }
   },
   blocks: [
-    { id: 'hewn_log',     name: 'Hewn Log',            cat: 'Wood',     color: '#a0764a', item: 'Hewn Log', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
-    { id: 'hewn_soft',    name: 'Softwood Hewn Log',   cat: 'Wood',     color: '#c9a979', item: 'Softwood Hewn Log', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
-    { id: 'hewn_hard',    name: 'Hardwood Hewn Log',   cat: 'Wood',     color: '#6e4a2c', item: 'Hardwood Hewn Log', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
-    { id: 'lumber',       name: 'Lumber',              cat: 'Wood',     color: '#d9b57a', item: 'Lumber', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
-    { id: 'lumber_soft',  name: 'Softwood Lumber',     cat: 'Wood',     color: '#e8d3a2', item: 'Softwood Lumber', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
-    { id: 'lumber_hard',  name: 'Hardwood Lumber',     cat: 'Wood',     color: '#9c6a3e', item: 'Hardwood Lumber', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
-    { id: 'adobe',        name: 'Adobe',               cat: 'Earth',    color: '#c78f5a', item: 'Adobe', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'wall'] },
-    { id: 'mortared',     name: 'Mortared Stone',      cat: 'Stone',    color: '#8d8d8d', item: 'Mortared Stone', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
-    { id: 'mort_granite', name: 'Mortared Granite',    cat: 'Stone',    color: '#a39a98', item: 'Mortared Granite', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
-    { id: 'mort_lime',    name: 'Mortared Limestone',  cat: 'Stone',    color: '#cfc8b4', item: 'Mortared Limestone', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
-    { id: 'mort_sand',    name: 'Mortared Sandstone',  cat: 'Stone',    color: '#c9a66b', item: 'Mortared Sandstone', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
-    { id: 'brick',        name: 'Brick',               cat: 'Stone',    color: '#b5533c', item: 'Brick', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar'] },
-    { id: 'reinf',        name: 'Reinforced Concrete', cat: 'Concrete', color: '#9a9aa6', item: 'Reinforced Concrete', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
+    { id: 'hewn_log',     name: 'Hewn Log',            cat: 'Wood',     color: '#a0764a', item: 'Hewn Log', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall', 'window'] },
+    { id: 'hewn_soft',    name: 'Softwood Hewn Log',   cat: 'Wood',     color: '#c9a979', item: 'Softwood Hewn Log', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall', 'window'] },
+    { id: 'hewn_hard',    name: 'Hardwood Hewn Log',   cat: 'Wood',     color: '#6e4a2c', item: 'Hardwood Hewn Log', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall', 'window'] },
+    { id: 'lumber',       name: 'Lumber',              cat: 'Wood',     color: '#d9b57a', item: 'Lumber', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall', 'window'] },
+    { id: 'lumber_soft',  name: 'Softwood Lumber',     cat: 'Wood',     color: '#e8d3a2', item: 'Softwood Lumber', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall', 'window'] },
+    { id: 'lumber_hard',  name: 'Hardwood Lumber',     cat: 'Wood',     color: '#9c6a3e', item: 'Hardwood Lumber', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall', 'window'] },
+    { id: 'adobe',        name: 'Adobe',               cat: 'Earth',    color: '#c78f5a', item: 'Adobe', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'wall', 'window'] },
+    { id: 'mortared',     name: 'Mortared Stone',      cat: 'Stone',    color: '#8d8d8d', item: 'Mortared Stone', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall', 'window'] },
+    { id: 'mort_granite', name: 'Mortared Granite',    cat: 'Stone',    color: '#a39a98', item: 'Mortared Granite', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall', 'window'] },
+    { id: 'mort_lime',    name: 'Mortared Limestone',  cat: 'Stone',    color: '#cfc8b4', item: 'Mortared Limestone', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall', 'window'] },
+    { id: 'mort_sand',    name: 'Mortared Sandstone',  cat: 'Stone',    color: '#c9a66b', item: 'Mortared Sandstone', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall', 'window'] },
+    { id: 'brick',        name: 'Brick',               cat: 'Stone',    color: '#b5533c', item: 'Brick', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'window'] },
+    { id: 'reinf',        name: 'Reinforced Concrete', cat: 'Concrete', color: '#9a9aa6', item: 'Reinforced Concrete', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall', 'window'] },
     { id: 'asphalt',      name: 'Asphalt Concrete',    cat: 'Concrete', color: '#3a3d42', item: 'Asphalt Concrete', shapes: ['cube'] },
-    { id: 'glass',        name: 'Glass',               cat: 'Glass',    color: '#9fd8e6', alpha: 0.45, item: 'Glass', shapes: ['cube', 'slab', 'slabtop', 'wall'] },
-    { id: 'corrugated',   name: 'Corrugated Steel',    cat: 'Metal',    color: '#7e8a94', item: 'Corrugated Steel', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar'] },
+    { id: 'glass',        name: 'Glass',               cat: 'Glass',    color: '#9fd8e6', alpha: 0.45, item: 'Glass', shapes: ['cube', 'slab', 'slabtop', 'wall', 'window'] },
+    { id: 'corrugated',   name: 'Corrugated Steel',    cat: 'Metal',    color: '#7e8a94', item: 'Corrugated Steel', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'window'] },
     { id: 'dirt',         name: 'Dirt (terrain)',      cat: 'Terrain',  color: '#6b4a2f', recipe: { 'Dirt': 1 }, shapes: ['cube'] }
   ]
 };
@@ -139,7 +139,8 @@ const SHAPES = [
   { id: 'corner',  name: 'Roof Corner', ab: 'Co', dir: true },
   { id: 'inner',   name: 'Roof Turn (inner)', ab: 'In', dir: true },
   { id: 'pillar',  name: 'Column',              ab: 'P',  dir: false },
-  { id: 'wall',    name: 'Wall (thin)',           ab: 'W',  dir: true }
+  { id: 'wall',    name: 'Wall (thin)',           ab: 'W',  dir: true },
+  { id: 'window',  name: 'Window',                ab: 'Wi', dir: true }
 ];
 const ARROWS = ['↑', '←', '↓', '→'];   // rotation 0..3 -> direction of "uphill" / wall side, seen from above (up = -Z)
 const mk = (m, s, r) => m | (s << 8) | (r << 12);
@@ -180,7 +181,9 @@ const SHAPE_GEO = [
   makeGeo([{ f: [[A_, B_, C_, D_], [A_, D_, At], [A_, B_, At], [B_, C_, At], [C_, D_, At]] }]),
   makeGeo([{ c: [0.3, 0.3, 0.3], f: [[A_, B_, C_, D_], [A_, B_, Bt, At], [A_, D_, Dt, At], [B_, C_, Bt], [D_, C_, Dt], [At, Bt, C_], [At, C_, Dt]] }]),
   makeGeo([{ f: boxF(0.25, 0, 0.25, 0.75, 1, 0.75) }]),
-  makeGeo([{ f: boxF(0, 0, 0.375, 1, 1, 0.625) }])  // thin wall centred in the cell
+  makeGeo([{ f: boxF(0, 0, 0.375, 1, 1, 0.625) }]),  // thin wall centred in the cell
+  // window (fallback when no game mesh): thin wall with an open hole, four frame bars
+  makeGeo([{ f: boxF(0, 0, 0.375, 1, 0.2, 0.625) }, { f: boxF(0, 0.8, 0.375, 1, 1, 0.625) }, { f: boxF(0, 0.2, 0.375, 0.2, 0.8, 0.625) }, { f: boxF(0.8, 0.2, 0.375, 1, 0.8, 0.625) }])
 ];
 const SHAPE_EDGE = SHAPE_GEO.map(g => new THREE.EdgesGeometry(g, 20));
 
@@ -236,7 +239,7 @@ function pickVariant(mat, s, x, y, z, X, Y, Z) {
       } else r = ((w & 255) === mat && ((w >> 8) & 15) === s) === (t === 4);
       if (!r) { ok = false; break; }
     }
-    if (ok) return n;
+    if (ok) return s === 9 && !list[n][2].some(c => c[3] === 1 || c[3] === 2 || c[3] === 4) ? -1 : n;   // a window only follows the game's neighbour rules when something is actually joined to it; alone it keeps the user's rotation
   }
   return -1;
 }
@@ -319,7 +322,7 @@ function rebuild() {
     if ((v & 0x0F00) || x === 0 || x === X - 1 || z === 0 || z === Z - 1 || y === cut || y === low ||
         !occ(i - 1) || !occ(i + 1) || !occ(i - X) || !occ(i + X) || !occ(i + XZ) || (y > 0 && !occ(i - XZ))) {
       const sh = (v >> 8) & 15;
-      const vn = sh === 8 || sh === 7 || sh === 1 ? pickVariant(v & 255, sh, x, y, z, X, Y, Z) : -1;
+      const vn = sh === 8 || sh === 7 || sh === 1 || sh === 9 ? pickVariant(v & 255, sh, x, y, z, X, Y, Z) : -1;
       const key = ((v & 255) * 16 + sh) * 128 + vn + 1;
       let L = lists.get(key); if (!L) lists.set(key, L = []); L.push(i);
     }
@@ -867,7 +870,7 @@ function buildShapes() {
 }
 function refreshShapeUI() {
   document.querySelectorAll('#shapes button').forEach(b => { const i = +b.dataset.s; b.classList.toggle('on', i === curShape); b.disabled = !allowed(cur, i); b.title = b.disabled ? 'Not available for this material in Eco 14.3' : ''; });
-  $('#rotTxt').textContent = SHAPES[curShape].id === 'wall' ? 'Runs ' + (curRot & 1 ? '↕' : '↔') : SHAPES[curShape].dir ? 'Facing ' + ARROWS[curRot] : 'No rotation';
+  $('#rotTxt').textContent = ['wall', 'window'].includes(SHAPES[curShape].id) ? 'Runs ' + (curRot & 1 ? '↕' : '↔') : SHAPES[curShape].dir ? 'Facing ' + ARROWS[curRot] : 'No rotation';
 }
 function setShape(sIdx, r) {
   curShape = allowed(cur, sIdx) ? sIdx : 0; curRot = r & 3;
@@ -1223,7 +1226,7 @@ function applyData(nd) {
 }
 $('#bData')?.addEventListener('click', () => openModal({
   title: 'Block data (blocks + crafting recipes)',
-  help: 'Blocks: id, name, cat, color, optional alpha (0-1 for glass), shapes = shape ids allowed (cube, slab, slabtop, stair, ramp, corner, inner, pillar, wall; omit = all), item = name of the crafted item it places. "items" holds recipes: out = units per craft, in = ingredients per craft; anything not listed there is a raw resource. Existing builds are matched by block id. shapeCost = items used per placed block of each shape (default 1); it can be set globally or inside a single block entry to override the global value for that material.',
+  help: 'Blocks: id, name, cat, color, optional alpha (0-1 for glass), shapes = shape ids allowed (cube, slab, slabtop, stair, ramp, corner, inner, pillar, wall, window; omit = all), item = name of the crafted item it places. "items" holds recipes: out = units per craft, in = ingredients per craft; anything not listed there is a raw resource. Existing builds are matched by block id. shapeCost = items used per placed block of each shape (default 1); it can be set globally or inside a single block entry to override the global value for that material.',
   text: JSON.stringify(data, null, 2), ok: 'Apply',
   onOk: t => { try { applyData(JSON.parse(t)); closeModal(); toast('Block data applied'); } catch (err) { toast(err.message, true); } },
   alt: 'Reset to starter set', onAlt: () => { if (confirm('Reset to starter data?')) { applyData(structuredClone(DEFAULT_DATA)); closeModal(); toast('Reset'); } }
@@ -1265,7 +1268,7 @@ function printBlueprints() {
         const sh = SHAPES[(raw >> 8) & 15] || SHAPES[0], cx = x * cell + cell / 2, cy = z * cell + cell / 2;
         if (sh.ab) {
           g.font = `bold ${Math.floor(cell * 0.42)}px sans-serif`; g.fillText(sym(v - 1), cx, cy - cell * 0.17);
-          g.font = `${Math.floor(cell * 0.32)}px sans-serif`; g.fillText(sh.ab + (sh.id === 'wall' ? (((raw >> 12) & 1) ? '↕' : '↔') : sh.dir ? ARROWS[(raw >> 12) & 3] : ''), cx, cy + cell * 0.26);
+          g.font = `${Math.floor(cell * 0.32)}px sans-serif`; g.fillText(sh.ab + (['wall', 'window'].includes(sh.id) ? (((raw >> 12) & 1) ? '↕' : '↔') : sh.dir ? ARROWS[(raw >> 12) & 3] : ''), cx, cy + cell * 0.26);
         } else { g.font = `bold ${Math.floor(cell * 0.6)}px sans-serif`; g.fillText(sym(v - 1), cx, cy + 1); }
       }
     }

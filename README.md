@@ -96,7 +96,7 @@ Hide or show the side panels with the **Tools** and **Lists** buttons, or press 
 
 <!-- Add a GIF of placing and erasing blocks here -->
 
-Pick a **block** from the palette and a **shape** (cube, floors, stairs, slope, roof corners, column, thin wall), then use a tool:
+Pick a **block** from the palette and a **shape** (cube, floors, stairs, slope, roof corners, column, thin wall, window), then use a tool:
 
 | Tool | Key | What it does |
 |------|-----|--------------|
