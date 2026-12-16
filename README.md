@@ -129,6 +129,16 @@ Open the **Figures** button at the top-left of the 3D view for ready-made shapes
 
 ---
 
+## 🚪 Items
+
+Open the **Items** button next to Figures for things that are not blocks. Right now: **Hewn Door, Lumber Door, Mortared Stone Door, Adobe Door**.
+
+- Pick an item, then click where it goes. A door is 1 wide and 2 high and turns to run along the walls beside it.
+- `R` turns it, `Esc` stops placing. Erase (`3`) removes a door, and undo works.
+- Doors show up in the shopping list with their crafting recipe.
+
+---
+
 ## 🎯 Selecting and editing
 
 <!-- Add a GIF of selecting, moving and rotating here -->
