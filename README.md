@@ -30,6 +30,10 @@
 
 ## 🚀 Quick start
 
+**Just want to try it?** The planner is deployed online, nothing to install: **https://giroik.github.io/ECO-building-planner/**
+
+Or run it on your own computer:
+
 1. Go to the [latest release](https://github.com/Giroik/ECO-building-planner/releases/latest) and download **`index.html`** from the **Assets** list at the bottom.
 2. Save it anywhere on your computer. It is the whole program, you do not need the zip or any other file.
 3. Double-click **`index.html`**.
