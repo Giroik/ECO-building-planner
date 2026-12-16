@@ -30,6 +30,10 @@
 
 ## 🚀 Quick start
 
+**Just want to try it?** The planner is deployed online, nothing to install: **https://giroik.github.io/ECO-building-planner/**
+
+Or run it on your own computer:
+
 1. Go to the [latest release](https://github.com/Giroik/ECO-building-planner/releases/latest) and download **`index.html`** from the **Assets** list at the bottom.
 2. Save it anywhere on your computer. It is the whole program, you do not need the zip or any other file.
 3. Double-click **`index.html`**.
@@ -96,7 +100,7 @@ Hide or show the side panels with the **Tools** and **Lists** buttons, or press 
 
 <!-- Add a GIF of placing and erasing blocks here -->
 
-Pick a **block** from the palette and a **shape** (cube, floors, stairs, slope, roof corners, column, thin wall), then use a tool:
+Pick a **block** from the palette and a **shape** (cube, floors, stairs, slope, roof corners, column, thin wall, window), then use a tool:
 
 | Tool | Key | What it does |
 |------|-----|--------------|
@@ -122,6 +126,16 @@ Open the **Figures** button at the top-left of the 3D view for ready-made shapes
 - Choose the direction: **Floor**, or a **Wall** facing front/back or left/right.
 - Click one corner, then the opposite corner of the box the figure should fit in.
 - `Esc` cancels.
+
+---
+
+## 🚪 Items
+
+Open the **Items** button next to Figures for things that are not blocks. Right now: **Hewn Door, Lumber Door, Mortared Stone Door, Adobe Door**.
+
+- Pick an item, then click where it goes. A door is 1 wide and 2 high and turns to run along the walls beside it.
+- `R` turns it, `Esc` stops placing. Erase (`3`) removes a door, and undo works.
+- Doors show up in the shopping list with their crafting recipe.
 
 ---
 

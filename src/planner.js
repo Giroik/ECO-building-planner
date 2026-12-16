@@ -11,7 +11,7 @@ import { initTutorial } from './tutorial.js';   // real Eco block meshes, genera
    further; anything else counts as a raw resource.
 ---------------------------------------------------------------- */
 const DEFAULT_DATA = {
-  dataVersion: 'recipes: wiki.play.eco 2026-12-13; shapes: ecogame.carbonitex.dev (Eco 14.3)',
+  dataVersion: 'recipes: wiki.play.eco 2026-12-13; shapes: ecogame.carbonitex.dev (Eco 14.3) + Window (all materials) + Doors',
   // block.shapes = shape ids allowed for that material (omit = all). Lists marked 'and N more' on the source site were truncated, so a few may be incomplete.
   // Items consumed per placed block of each shape (1 = one block item per placed shape; UNVERIFIED assumption, edit if the game differs).
   shapeCost: { slab: 1, slabtop: 1, stair: 1, ramp: 1, corner: 1, inner: 1, pillar: 1, wall: 1 },
@@ -47,6 +47,11 @@ const DEFAULT_DATA = {
     'Flax Seed':          { out: 6,  in: { 'Flax Stem': 2 },                                    at: 'Farmers Table', skill: 'Farming 1' },
     'Mortar':             { out: 3,  in: { 'Sand': 1 },                                         at: 'Masonry Table', skill: 'Masonry 1' },
     'Wet Brick':          { out: 4,  in: { 'Sand': 3, 'Wooden Mold': 1, 'Clay': 12 },           at: 'Pottery Table', skill: 'Pottery 1' },
+    // Doors (placeable items, Eco 14.3 server recipes)
+    'Hewn Door':          { out: 1,  in: { 'Hewn Log': 2 },                                     at: 'Carpentry Table', skill: 'Logging 1' },
+    'Lumber Door':        { out: 1,  in: { 'Lumber': 2, 'Board': 4 },                           at: 'Sawmill', skill: 'Carpentry 5' },
+    'Mortared Stone Door':{ out: 1,  in: { 'Mortared Stone': 2 },                               at: 'Masonry Table', skill: 'Masonry 1' },
+    'Adobe Door':         { out: 1,  in: { 'Adobe': 2 },                                       at: 'Workbench', skill: 'None' },
     'Wooden Mold':        { out: 4,  in: { 'Board': 8, 'Nail': 2 },                             at: 'Carpentry Table', skill: 'Logging 3' },
     'Sand':               { out: 1,  in: { 'Silica Tag': 2 },                                   at: 'Rocker Box', skill: 'Mining 1' },
     'Cement':             { out: 2,  in: { 'Quicklime': 2.5, 'Clay': 1 },                       at: 'Cement Kiln', skill: 'Masonry 4' },
@@ -60,22 +65,22 @@ const DEFAULT_DATA = {
     'Crushed Iron Ore':   { out: 1,  in: { 'Iron Ore': 12 },                                    at: 'Arrastra', skill: 'Mining 1' }
   },
   blocks: [
-    { id: 'hewn_log',     name: 'Hewn Log',            cat: 'Wood',     color: '#a0764a', item: 'Hewn Log', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
-    { id: 'hewn_soft',    name: 'Softwood Hewn Log',   cat: 'Wood',     color: '#c9a979', item: 'Softwood Hewn Log', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
-    { id: 'hewn_hard',    name: 'Hardwood Hewn Log',   cat: 'Wood',     color: '#6e4a2c', item: 'Hardwood Hewn Log', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
-    { id: 'lumber',       name: 'Lumber',              cat: 'Wood',     color: '#d9b57a', item: 'Lumber', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
-    { id: 'lumber_soft',  name: 'Softwood Lumber',     cat: 'Wood',     color: '#e8d3a2', item: 'Softwood Lumber', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
-    { id: 'lumber_hard',  name: 'Hardwood Lumber',     cat: 'Wood',     color: '#9c6a3e', item: 'Hardwood Lumber', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
-    { id: 'adobe',        name: 'Adobe',               cat: 'Earth',    color: '#c78f5a', item: 'Adobe', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'wall'] },
-    { id: 'mortared',     name: 'Mortared Stone',      cat: 'Stone',    color: '#8d8d8d', item: 'Mortared Stone', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
-    { id: 'mort_granite', name: 'Mortared Granite',    cat: 'Stone',    color: '#a39a98', item: 'Mortared Granite', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
-    { id: 'mort_lime',    name: 'Mortared Limestone',  cat: 'Stone',    color: '#cfc8b4', item: 'Mortared Limestone', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
-    { id: 'mort_sand',    name: 'Mortared Sandstone',  cat: 'Stone',    color: '#c9a66b', item: 'Mortared Sandstone', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
-    { id: 'brick',        name: 'Brick',               cat: 'Stone',    color: '#b5533c', item: 'Brick', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar'] },
-    { id: 'reinf',        name: 'Reinforced Concrete', cat: 'Concrete', color: '#9a9aa6', item: 'Reinforced Concrete', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall'] },
+    { id: 'hewn_log',     name: 'Hewn Log',            cat: 'Wood',     color: '#a0764a', item: 'Hewn Log', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall', 'window'] },
+    { id: 'hewn_soft',    name: 'Softwood Hewn Log',   cat: 'Wood',     color: '#c9a979', item: 'Softwood Hewn Log', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall', 'window'] },
+    { id: 'hewn_hard',    name: 'Hardwood Hewn Log',   cat: 'Wood',     color: '#6e4a2c', item: 'Hardwood Hewn Log', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall', 'window'] },
+    { id: 'lumber',       name: 'Lumber',              cat: 'Wood',     color: '#d9b57a', item: 'Lumber', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall', 'window'] },
+    { id: 'lumber_soft',  name: 'Softwood Lumber',     cat: 'Wood',     color: '#e8d3a2', item: 'Softwood Lumber', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall', 'window'] },
+    { id: 'lumber_hard',  name: 'Hardwood Lumber',     cat: 'Wood',     color: '#9c6a3e', item: 'Hardwood Lumber', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall', 'window'] },
+    { id: 'adobe',        name: 'Adobe',               cat: 'Earth',    color: '#c78f5a', item: 'Adobe', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'wall', 'window'] },
+    { id: 'mortared',     name: 'Mortared Stone',      cat: 'Stone',    color: '#8d8d8d', item: 'Mortared Stone', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall', 'window'] },
+    { id: 'mort_granite', name: 'Mortared Granite',    cat: 'Stone',    color: '#a39a98', item: 'Mortared Granite', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall', 'window'] },
+    { id: 'mort_lime',    name: 'Mortared Limestone',  cat: 'Stone',    color: '#cfc8b4', item: 'Mortared Limestone', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall', 'window'] },
+    { id: 'mort_sand',    name: 'Mortared Sandstone',  cat: 'Stone',    color: '#c9a66b', item: 'Mortared Sandstone', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall', 'window'] },
+    { id: 'brick',        name: 'Brick',               cat: 'Stone',    color: '#b5533c', item: 'Brick', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'window'] },
+    { id: 'reinf',        name: 'Reinforced Concrete', cat: 'Concrete', color: '#9a9aa6', item: 'Reinforced Concrete', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'wall', 'window'] },
     { id: 'asphalt',      name: 'Asphalt Concrete',    cat: 'Concrete', color: '#3a3d42', item: 'Asphalt Concrete', shapes: ['cube'] },
-    { id: 'glass',        name: 'Glass',               cat: 'Glass',    color: '#9fd8e6', alpha: 0.45, item: 'Glass', shapes: ['cube', 'slab', 'slabtop', 'wall'] },
-    { id: 'corrugated',   name: 'Corrugated Steel',    cat: 'Metal',    color: '#7e8a94', item: 'Corrugated Steel', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar'] },
+    { id: 'glass',        name: 'Glass',               cat: 'Glass',    color: '#9fd8e6', alpha: 0.45, item: 'Glass', shapes: ['cube', 'slab', 'slabtop', 'wall', 'window'] },
+    { id: 'corrugated',   name: 'Corrugated Steel',    cat: 'Metal',    color: '#7e8a94', item: 'Corrugated Steel', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'window'] },
     { id: 'dirt',         name: 'Dirt (terrain)',      cat: 'Terrain',  color: '#6b4a2f', recipe: { 'Dirt': 1 }, shapes: ['cube'] }
   ]
 };
@@ -103,7 +108,7 @@ let grid = new Uint16Array(size.x * size.y * size.z); // low 8 bits material, bi
 let cur = 1, curShape = 0, curRot = 0, tool = 'place', layer = 0, slice = false, sliceLow = false, lastE = null, lastCell = null, lineStart = null, shiftDown = false, altDown = false;
 let undoS = [], redoS = [];
 let dirty = true, needsRender = true;
-let counts = [], shapeCounts = [];
+let counts = [], shapeCounts = [], objCounts = new Array(16).fill(0);
 let boxEnd = null;   // current opposite corner of the box being drawn (follows the cursor)
 let hover = null, boxA = null, boxB = null, stroke = null;   // boxB: 2nd corner of the 3-click box select
 
@@ -139,8 +144,19 @@ const SHAPES = [
   { id: 'corner',  name: 'Roof Corner', ab: 'Co', dir: true },
   { id: 'inner',   name: 'Roof Turn (inner)', ab: 'In', dir: true },
   { id: 'pillar',  name: 'Column',              ab: 'P',  dir: false },
-  { id: 'wall',    name: 'Wall (thin)',           ab: 'W',  dir: true }
+  { id: 'wall',    name: 'Wall (thin)',           ab: 'W',  dir: true },
+  { id: 'window',  name: 'Window',                ab: 'Wi', dir: true }
 ];
+// Placeable items (not blocks). Stored in the grid as flagged cells so undo, saving and selection work unchanged:
+// bit 15 = item cell, bit 14 = upper half, bits 12-13 = rotation, bits 8-11 = item id (1-based index below). Only ever APPEND.
+const OBJECTS = [
+  { id: 'hewn_door',     name: 'Hewn Door',           mat: 'hewn_log', h: 2 },
+  { id: 'lumber_door',   name: 'Lumber Door',         mat: 'lumber',   h: 2 },
+  { id: 'mortared_door', name: 'Mortared Stone Door', mat: 'mortared', h: 2 },
+  { id: 'adobe_door',    name: 'Adobe Door',          mat: 'adobe',    h: 2 }
+];
+const isObj = v => (v & 0x8000) !== 0;
+const objVal = (k, part, rot) => 0x8000 | (part ? 0x4000 : 0) | (rot << 12) | (k << 8);   // k = 1-based index into OBJECTS
 const ARROWS = ['↑', '←', '↓', '→'];   // rotation 0..3 -> direction of "uphill" / wall side, seen from above (up = -Z)
 const mk = (m, s, r) => m | (s << 8) | (r << 12);
 const boxF = (x0, y0, z0, x1, y1, z1) => [
@@ -180,7 +196,9 @@ const SHAPE_GEO = [
   makeGeo([{ f: [[A_, B_, C_, D_], [A_, D_, At], [A_, B_, At], [B_, C_, At], [C_, D_, At]] }]),
   makeGeo([{ c: [0.3, 0.3, 0.3], f: [[A_, B_, C_, D_], [A_, B_, Bt, At], [A_, D_, Dt, At], [B_, C_, Bt], [D_, C_, Dt], [At, Bt, C_], [At, C_, Dt]] }]),
   makeGeo([{ f: boxF(0.25, 0, 0.25, 0.75, 1, 0.75) }]),
-  makeGeo([{ f: boxF(0, 0, 0.375, 1, 1, 0.625) }])  // thin wall centred in the cell
+  makeGeo([{ f: boxF(0, 0, 0.375, 1, 1, 0.625) }]),  // thin wall centred in the cell
+  // window (fallback when no game mesh): thin wall with an open hole, four frame bars
+  makeGeo([{ f: boxF(0, 0, 0.375, 1, 0.2, 0.625) }, { f: boxF(0, 0.8, 0.375, 1, 1, 0.625) }, { f: boxF(0, 0.2, 0.375, 0.2, 0.8, 0.625) }, { f: boxF(0.8, 0.2, 0.375, 1, 0.8, 0.625) }])
 ];
 const SHAPE_EDGE = SHAPE_GEO.map(g => new THREE.EdgesGeometry(g, 20));
 
@@ -236,7 +254,7 @@ function pickVariant(mat, s, x, y, z, X, Y, Z) {
       } else r = ((w & 255) === mat && ((w >> 8) & 15) === s) === (t === 4);
       if (!r) { ok = false; break; }
     }
-    if (ok) return n;
+    if (ok) return s === 9 && !list[n][2].some(c => c[3] === 1 || c[3] === 2 || c[3] === 4) ? -1 : n;   // a window only follows the game's neighbour rules when something is actually joined to it; alone it keeps the user's rotation
   }
   return -1;
 }
@@ -310,21 +328,23 @@ function rebuild() {
   const { x: X, y: Y, z: Z } = size, XZ = X * Z;
   const cut = slice ? Math.min(layer, Y - 1) : Y - 1, low = sliceLow ? Math.min(layer, Y - 1) : 0;
   const tr = [false, ...mats.map(m => m.alpha != null && m.alpha < 1)];
-  const lists = new Map();
+  const lists = new Map(), objCells = [];
   counts = new Array(mats.length + 1).fill(0);
+  objCounts = new Array(16).fill(0);
   shapeCounts = Array.from({ length: mats.length + 1 }, () => new Array(16).fill(0));
   const occ = j => { const w = grid[j]; return w > 0 && (w & 0x0F00) === 0 && !tr[w & 255]; };
   for (let y = low; y <= cut; y++) for (let z = 0; z < Z; z++) for (let x = 0; x < X; x++) {
     const i = y * XZ + z * X + x, v = grid[i]; if (!v) continue;
+    if (isObj(v)) { if (!(v & 0x4000)) objCells.push(i); continue; }   // items are drawn from their lower half
     if ((v & 0x0F00) || x === 0 || x === X - 1 || z === 0 || z === Z - 1 || y === cut || y === low ||
         !occ(i - 1) || !occ(i + 1) || !occ(i - X) || !occ(i + X) || !occ(i + XZ) || (y > 0 && !occ(i - XZ))) {
       const sh = (v >> 8) & 15;
-      const vn = sh === 8 || sh === 7 || sh === 1 ? pickVariant(v & 255, sh, x, y, z, X, Y, Z) : -1;
+      const vn = sh === 8 || sh === 7 || sh === 1 || sh === 9 ? pickVariant(v & 255, sh, x, y, z, X, Y, Z) : -1;
       const key = ((v & 255) * 16 + sh) * 128 + vn + 1;
       let L = lists.get(key); if (!L) lists.set(key, L = []); L.push(i);
     }
   }
-  for (let k = 0; k < grid.length; k++) { const v = grid[k]; if (v) { const m = v & 255; if (m <= mats.length) { counts[m]++; shapeCounts[m][(v >> 8) & 15]++; } } }
+  for (let k = 0; k < grid.length; k++) { const v = grid[k]; if (isObj(v)) { if (!(v & 0x4000)) objCounts[(v >> 8) & 15]++; continue; } if (v) { const m = v & 255; if (m <= mats.length) { counts[m]++; shapeCounts[m][(v >> 8) & 15]++; } } }
 
   blocksGroup.children.forEach(m => m.dispose && m.dispose());
   blocksGroup.clear();
@@ -342,6 +362,20 @@ function rebuild() {
     }
     im.instanceMatrix.needsUpdate = true;
     blocksGroup.add(im);
+  }
+  // items (doors): one instanced mesh per kind
+  const byKind = new Map();
+  for (const i of objCells) { const k = (grid[i] >> 8) & 15; if (!OBJECTS[k - 1]) continue; let L = byKind.get(k); if (!L) byKind.set(k, L = []); L.push(i); }
+  for (const [k, L] of byKind) {
+    const o = OBJECTS[k - 1], mi = MODELS.obj && MODELS.obj[o.id], mm = mats.findIndex(m => m.id === o.mat) + 1;
+    if (mi === undefined || !threeMats[mm]) continue;
+    const im = new THREE.InstancedMesh(modelGeo(mi, 0).g, threeMats[mm], L.length); im.frustumCulled = false;
+    const a = im.instanceMatrix.array;
+    for (let n = 0; n < L.length; n++) {
+      const i = L[n], x = i % X, z = Math.floor(i / X) % Z, y = Math.floor(i / XZ), q = n * 16, [c, sn] = CS[(grid[i] >> 12) & 3];
+      a[q] = c; a[q + 2] = -sn; a[q + 5] = 1; a[q + 8] = sn; a[q + 10] = c; a[q + 15] = 1; a[q + 12] = x + 0.5; a[q + 13] = y + 0.5; a[q + 14] = z + 0.5;
+    }
+    im.instanceMatrix.needsUpdate = true; blocksGroup.add(im);
   }
   needsRender = true;
   scheduleLists(); scheduleSave();
@@ -407,7 +441,10 @@ const tagSel = (batch, before) => { batch.selB = before; batch.selA = sel; };   
 function applyHover(batch) {
   if (!hover) return;
   if (tool === 'place' && hover.place) { const [x, y, z] = hover.place, i = idx(x, y, z); if (!grid[i]) { setCell(i, curVal(), batch); lastCell = hover.place.slice(); } }
-  else if (tool === 'erase' && hover.hit) { setCell(idx(...hover.hit), 0, batch); lastCell = hover.hit.slice(); }
+  else if (tool === 'erase' && hover.hit) {
+    const hi = idx(...hover.hit), hv = grid[hi]; setCell(hi, 0, batch); lastCell = hover.hit.slice();
+    if (isObj(hv)) { const oy = hover.hit[1] + (hv & 0x4000 ? -1 : 1); if (oy >= 0 && oy < size.y) { const oi = idx(hover.hit[0], oy, hover.hit[2]); if (isObj(grid[oi])) setCell(oi, 0, batch); } }   // the other half of a door
+  }
 }
 // Cells on a straight 3D line a->b (inclusive). lockAxis snaps b onto the dominant axis.
 function lineCells(a, b, lockAxis) {
@@ -508,12 +545,51 @@ function refreshFigUI() {
   document.querySelectorAll('#figOr [data-or]').forEach(b => b.classList.toggle('on', b.dataset.or === figOrient));
   $('#figHint').textContent = tool === 'figure' ? 'Three clicks: one corner, the opposite corner, then the height. Esc cancels.' : '';
 }
-const toggleFigPanel = open => { $('#figPanel').style.display = open ? 'block' : 'none'; $('#bFig').setAttribute('aria-expanded', open ? 'true' : 'false'); refreshFigUI(); emit('figpanel', !!open); };
+const toggleFigPanel = open => { $('#figPanel').style.display = open ? 'block' : 'none'; layoutPanels(); $('#bFig').setAttribute('aria-expanded', open ? 'true' : 'false'); refreshFigUI(); emit('figpanel', !!open); };
 $('#bFig').onclick = () => toggleFigPanel($('#figPanel').style.display !== 'block'); $('#figClose').onclick = () => toggleFigPanel(false);
 document.querySelectorAll('#figs [data-fig]').forEach(b => b.onclick = () => { curFig = b.dataset.fig; setTool('figure'); });
 document.querySelectorAll('#figMode [data-filled]').forEach(b => b.onclick = () => { figFilled = b.dataset.filled === '1'; refreshFigUI(); if (lastE) updateHover(lastE); });
 document.querySelectorAll('#figOr [data-or]').forEach(b => b.onclick = () => { figOrient = b.dataset.or; refreshFigUI(); if (lastE) updateHover(lastE); });
 $('#figT').oninput = () => { if (lastE) updateHover(lastE); }; $('#figFlip').onchange = () => { if (lastE) updateHover(lastE); };
+/* ------------------------------ items (doors) ------------------------------ */
+// Pick an item in the Items menu, then click where it goes. A door fills 2 cells (one above the other) and turns to run along the walls beside it.
+let curItem = 0, itemRot = 0, itemAuto = true;   // curItem: 1-based index into OBJECTS
+const itemGhost = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({ color: 0x7fd17a, transparent: true, opacity: 0.55, depthWrite: false }));
+itemGhost.visible = false; scene.add(itemGhost);
+const solidAt = (x, y, z) => inB(x, y, z) && grid[idx(x, y, z)] !== 0 ? 1 : 0;
+function itemRotation(t) {
+  if (!itemAuto) return itemRot;
+  const [x, y, z] = t, sx = solidAt(x - 1, y, z) + solidAt(x + 1, y, z) + solidAt(x - 1, y + 1, z) + solidAt(x + 1, y + 1, z);
+  const sz = solidAt(x, y, z - 1) + solidAt(x, y, z + 1) + solidAt(x, y + 1, z - 1) + solidAt(x, y + 1, z + 1);
+  return sx > sz ? 0 : sz > sx ? 1 : itemRot;
+}
+function itemFits(t) { for (let k = 0; k < OBJECTS[curItem - 1].h; k++) if (!inB(t[0], t[1] + k, t[2]) || grid[idx(t[0], t[1] + k, t[2])]) return false; return true; }
+function updateItemHover() {
+  ghost.visible = false; boxPrev.visible = false; linePrev.visible = false; figPrev.visible = false; startMark.visible = false;
+  const t = hover && hover.place;
+  if (!curItem || !t) { itemGhost.visible = false; $('#status').textContent = '–'; needsRender = true; return; }
+  const o = OBJECTS[curItem - 1], ok = itemFits(t), mi = MODELS.obj && MODELS.obj[o.id];
+  if (mi !== undefined) itemGhost.geometry = modelGeo(mi, 0).g;
+  itemGhost.position.set(t[0] + 0.5, t[1] + 0.5, t[2] + 0.5); itemGhost.rotation.y = itemRotation(t) * Math.PI / 2;
+  itemGhost.material.color.set(ok ? 0x7fd17a : 0xff5555); itemGhost.visible = true;
+  $('#status').textContent = `${o.name} at ${t[0]}, ${t[1]}, ${t[2]}` + (ok ? '' : '  ·  does not fit here');
+  needsRender = true;
+}
+function placeItem() {
+  const t = hover && hover.place; if (!curItem || !t || !itemFits(t)) return;
+  const r = itemRotation(t), batch = [];
+  for (let k = 0; k < OBJECTS[curItem - 1].h; k++) setCell(idx(t[0], t[1] + k, t[2]), objVal(curItem, k > 0, r), batch);
+  commit(batch); updateItemHover();
+}
+function refreshItemUI() {
+  const open = $('#itemPanel').style.display === 'block';
+  $('#bItems').classList.toggle('on', open); $('#bItems').setAttribute('aria-expanded', open ? 'true' : 'false');
+  document.querySelectorAll('#items [data-item]').forEach(b => b.classList.toggle('on', tool === 'item' && curItem > 0 && b.dataset.item === OBJECTS[curItem - 1].id));
+}
+function toggleItemPanel(open) { $('#itemPanel').style.display = open ? 'block' : 'none'; layoutPanels(); refreshItemUI(); emit('itempanel', !!open); }
+function layoutPanels() { $('#itemPanel').style.left = $('#figPanel').style.display === 'block' ? '266px' : '8px'; }   // both menus can be open: Items sits beside Figures
+$('#bItems').onclick = () => toggleItemPanel($('#itemPanel').style.display !== 'block'); $('#itemClose').onclick = () => toggleItemPanel(false);
+document.querySelectorAll('#items [data-item]').forEach(b => b.onclick = () => { curItem = OBJECTS.findIndex(o => o.id === b.dataset.item) + 1; itemAuto = true; itemRot = 0; setTool('item'); });
 /* ------------------------- selection / clipboard ------------------------- */
 let sel = null, clip = null, pasting = false, pasteAt = null;
 const selBox = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.12, depthWrite: false }));
@@ -713,7 +789,7 @@ function rotateInPlace() {   // turn the selection 90° around the vertical axis
   const moved = [];
   for (let y = 0; y < h; y++) for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) {
     const i = idx(lo[0] + x, lo[1] + y, lo[2] + z); if (!grid[i] || (mask && !mask.has(i))) continue;
-    let v = grid[i]; const sh = (v >> 8) & 15; if (SHAPES[sh] && SHAPES[sh].dir) v = (v & 0x0FFF) | ((((v >> 12) & 3) + 1 & 3) << 12);
+    let v = grid[i]; const sh = (v >> 8) & 15; if (isObj(v)) v = (v & ~0x3000) | ((((v >> 12) & 3) + 1 & 3) << 12); else if (SHAPES[sh] && SHAPES[sh].dir) v = (v & 0x0FFF) | ((((v >> 12) & 3) + 1 & 3) << 12);
     moved.push(i, idx(nlo[0] + z, lo[1] + y, nlo[2] + (w - 1 - x)), v);
   }
   const batch = [], nm = mask ? new Set() : null;
@@ -730,12 +806,12 @@ function transformClip(kind, rev) {
   const { w, h, d, cells } = clip, rw = kind === 'rot' ? d : w, rd = kind === 'rot' ? w : d, out = new Uint16Array(w * h * d);
   for (let y = 0; y < h; y++) for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) {
     let v = cells[(y * d + j) * w + i]; if (!v) continue;
-    const sh = (v >> 8) & 15, r = (v >> 12) & 3;
+    const sh = (v >> 8) & 15, r = (v >> 12) & 3, ob = isObj(v);
     let ni = i, nj = j, nr = r;
-    if (kind === 'x') { ni = w - 1 - i; nr = flipRot(sh, r, 'x'); }
-    else if (kind === 'z') { nj = d - 1 - j; nr = flipRot(sh, r, 'z'); }
+    if (kind === 'x') { ni = w - 1 - i; nr = ob ? r : flipRot(sh, r, 'x'); }
+    else if (kind === 'z') { nj = d - 1 - j; nr = ob ? r : flipRot(sh, r, 'z'); }
     else { ni = j; nj = w - 1 - i; nr = (r + 1) & 3; }
-    if (SHAPES[sh] && SHAPES[sh].dir) v = (v & 0x0FFF) | (nr << 12);
+    if (ob) v = (v & ~0x3000) | (nr << 12); else if (SHAPES[sh] && SHAPES[sh].dir) v = (v & 0x0FFF) | (nr << 12);
     out[(y * rd + nj) * rw + ni] = v;
   }
   clip = { w: rw, h, d: rd, cells: out };
@@ -752,6 +828,7 @@ $('#bSelClear').onclick = () => setSel(null);
 function updateHover(e) {
   lastE = e; hover = pick(e);
   if (pasting) { ghost.visible = false; boxPrev.visible = false; linePrev.visible = false; showPaste(hover.place || null); return; }
+  if (tool === 'item') { updateItemHover(); return; }
   const show = tool === 'erase' || tool === 'pick' || tool === 'boxerase' ? hover.hit : hover.place;
   const t = (tool === 'boxfill' || tool === 'place' || tool === 'figure') ? hover.place : (tool === 'boxerase' || tool === 'select' ? (hover.hit || hover.place) : hover.hit);
   if (t) {
@@ -817,7 +894,8 @@ cv.addEventListener('pointerdown', e => {
   if (tool === 'place') { const b = []; applyHover(b); commit(b); }   // one block per click, never a stroke
   else if (tool === 'erase') { cv.setPointerCapture(e.pointerId); stroke = []; applyHover(stroke); }
   else if (tool === 'selectcon') { if (hover.hit) selectConnected(idx(...hover.hit)); else setSel(null); }
-  else if (tool === 'pick') { if (hover.hit) { const v = grid[idx(...hover.hit)]; selectMat(v & 255); setShape((v >> 8) & 15, (v >> 12) & 3); setTool('place'); } }
+  else if (tool === 'pick') { if (hover.hit && !isObj(grid[idx(...hover.hit)])) { const v = grid[idx(...hover.hit)]; selectMat(v & 255); setShape((v >> 8) & 15, (v >> 12) & 3); setTool('place'); } }
+  else if (tool === 'item') placeItem();
   else if (box3()) {   // 3 clicks: corner, opposite corner on the floor of the box, then height
     if (boxA && boxB) { const top = [boxB[0], heightAt(e, boxB[0], boxB[2], boxA[1]), boxB[2]]; if (tool === 'select') setSel(boxA, top); else if (tool === 'figure') { doFigure(boxA, top); figPrev.visible = false; } else doBox(boxA, top); boxA = boxB = null; boxPrev.visible = false; }
     else { const t = boxTarget(); if (!t) return; if (!boxA) { boxA = t.slice(); boxB = null; } else boxB = [t[0], boxA[1], t[2]]; }
@@ -841,8 +919,8 @@ cv.addEventListener('pointerleave', () => { if (!stroke) { ghost.visible = false
 
 /* ------------------------------ UI ------------------------------ */
 function setTool(t) {
-  tool = t; boxA = null; boxPrev.visible = false; figPrev.visible = false; if (pasting) cancelPaste();
-  refreshFigUI();
+  tool = t; boxA = null; boxPrev.visible = false; figPrev.visible = false; itemGhost.visible = false; if (pasting) cancelPaste();
+  refreshFigUI(); refreshItemUI();
   document.querySelectorAll('#tools [data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
   needsRender = true; emit('tool', t);
 }
@@ -867,7 +945,7 @@ function buildShapes() {
 }
 function refreshShapeUI() {
   document.querySelectorAll('#shapes button').forEach(b => { const i = +b.dataset.s; b.classList.toggle('on', i === curShape); b.disabled = !allowed(cur, i); b.title = b.disabled ? 'Not available for this material in Eco 14.3' : ''; });
-  $('#rotTxt').textContent = SHAPES[curShape].id === 'wall' ? 'Runs ' + (curRot & 1 ? '↕' : '↔') : SHAPES[curShape].dir ? 'Facing ' + ARROWS[curRot] : 'No rotation';
+  $('#rotTxt').textContent = ['wall', 'window'].includes(SHAPES[curShape].id) ? 'Runs ' + (curRot & 1 ? '↕' : '↔') : SHAPES[curShape].dir ? 'Facing ' + ARROWS[curRot] : 'No rotation';
 }
 function setShape(sIdx, r) {
   curShape = allowed(cur, sIdx) ? sIdx : 0; curRot = r & 3;
@@ -927,10 +1005,11 @@ addEventListener('keydown', e => {
   else if (e.ctrlKey && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
   else if (e.key === '[' || e.key === 'PageDown') setLayer(layer - 1);
   else if (e.key === ']' || e.key === 'PageUp') setLayer(layer + 1);
-  else if (e.key === 'Escape') { if (pasting) cancelPaste(); else if (boxA) { boxA = null; boxPrev.visible = false; figPrev.visible = false; needsRender = true; } else setSel(null); }
+  else if (e.key === 'Escape') { if (pasting) cancelPaste(); else if (boxA) { boxA = null; boxPrev.visible = false; figPrev.visible = false; needsRender = true; } else if (tool === 'item') setTool('place'); else setSel(null); }
   else if (e.key === 'Delete' && sel) eraseSel();
   else if (e.key.startsWith('Arrow') && !e.ctrlKey && !e.altKey && (sel || pasting)) { e.preventDefault(); transformClip(e.key === 'ArrowLeft' || e.key === 'ArrowRight' ? 'x' : 'z', e.key === 'ArrowLeft' || e.key === 'ArrowUp'); }   // arrows roll the selection / paste preview
   else if (e.key.toLowerCase() === 'f') focusCam();
+  else if (e.key.toLowerCase() === 'r' && !e.ctrlKey && tool === 'item') { itemAuto = false; itemRot = (itemRot + 1) & 3; if (lastE) updateHover(lastE); }   // R turns the door being placed
   else if (e.key.toLowerCase() === 'r' && !e.ctrlKey && (sel || pasting)) transformClip('rot');   // R rotates the selection / paste preview
   else if (e.key.toLowerCase() === 'r' && !e.ctrlKey) setShape(curShape, curRot + (e.shiftKey ? 3 : 1));
   else if (e.key.toLowerCase() === 't' && !e.ctrlKey) { let n = curShape; for (let k = 0; k < SHAPES.length; k++) { n = (n + (e.shiftKey ? SHAPES.length - 1 : 1)) % SHAPES.length; if (allowed(cur, n)) break; } setShape(n, curRot); }
@@ -981,6 +1060,12 @@ function totals() {
     if (m.item) { const tmp = {}; expand(m.item, c, raw, tmp); for (const k in tmp) if (k !== m.item) mid[k] = (mid[k] || 0) + tmp[k]; }
     else for (const [n, q] of Object.entries(m.recipe || {})) expand(n, q * c, raw, mid);
   });
+  OBJECTS.forEach((o, i) => {   // placed items (doors)
+    const c = objCounts[i + 1] || 0; if (!c) return;
+    const bm = mats.find(m => m.id === o.mat);
+    shop.push({ m: { name: o.name, color: bm ? bm.color : '#999' }, c, sc: [] });
+    const tmp = {}; expand(o.name, c, raw, tmp); for (const k in tmp) if (k !== o.name) mid[k] = (mid[k] || 0) + tmp[k];
+  });
   shop.sort((a, b) => b.c - a.c);
   const fin = o => Object.entries(o).map(([n, q]) => [n, Math.ceil(q - 1e-9)]).sort((a, b) => b[1] - a[1]);
   return { shop, raw: fin(raw), mid: fin(mid) };
@@ -1012,7 +1097,7 @@ function deserialize(o) {
   const map = (o.palette || []).map(id => { const k = mats.findIndex(m => m.id === id); return k + 1; });
   const ng = new Uint16Array(X * Y * Z); let p = 0, missing = 0;
   for (let k = 0; k < o.rle.length; k += 2) {
-    const v = o.rle[k], r = o.rle[k + 1]; const mm = v & 255, nv = mm && map[mm - 1] ? (map[mm - 1] | (v & 0xFF00)) : 0;
+    const v = o.rle[k], r = o.rle[k + 1]; const mm = v & 255, nv = isObj(v) ? v : mm && map[mm - 1] ? (map[mm - 1] | (v & 0xFF00)) : 0;
     if (v && !nv) missing += r;
     if (nv) ng.fill(nv, p, Math.min(p + r, ng.length)); p += r;
   }
@@ -1216,14 +1301,14 @@ function applyData(nd) {
   nd.blocks.forEach(b => { if (!b.id || !b.name || !/^#[0-9a-f]{6}$/i.test(b.color || '')) throw new Error(`Bad block entry: ${JSON.stringify(b).slice(0, 80)} (needs id, name, color "#rrggbb")`); if (ids.has(b.id)) throw new Error('Duplicate id ' + b.id); ids.add(b.id); });
   if (nd.blocks.length > 255) throw new Error('Max 255 blocks');
   const remap = [0, ...mats.map(m => nd.blocks.findIndex(b => b.id === m.id) + 1)];
-  for (let i = 0; i < grid.length; i++) { const g = grid[i]; if (g) { const m = remap[g & 255]; grid[i] = m ? (m | (g & 0xFF00)) : 0; } }
+  for (let i = 0; i < grid.length; i++) { const g = grid[i]; if (g && !isObj(g)) { const m = remap[g & 255]; grid[i] = m ? (m | (g & 0xFF00)) : 0; } }
   data = nd; if (!data.items) data.items = {}; mats = data.blocks; undoS = []; redoS = []; clip = null; cancelPaste(); updateSelUI();
   store.set('ecoplanner.data', JSON.stringify(data));
   makeThreeMats(); buildPalette(); dirty = true;
 }
 $('#bData')?.addEventListener('click', () => openModal({
   title: 'Block data (blocks + crafting recipes)',
-  help: 'Blocks: id, name, cat, color, optional alpha (0-1 for glass), shapes = shape ids allowed (cube, slab, slabtop, stair, ramp, corner, inner, pillar, wall; omit = all), item = name of the crafted item it places. "items" holds recipes: out = units per craft, in = ingredients per craft; anything not listed there is a raw resource. Existing builds are matched by block id. shapeCost = items used per placed block of each shape (default 1); it can be set globally or inside a single block entry to override the global value for that material.',
+  help: 'Blocks: id, name, cat, color, optional alpha (0-1 for glass), shapes = shape ids allowed (cube, slab, slabtop, stair, ramp, corner, inner, pillar, wall, window; omit = all), item = name of the crafted item it places. "items" holds recipes: out = units per craft, in = ingredients per craft; anything not listed there is a raw resource. Existing builds are matched by block id. shapeCost = items used per placed block of each shape (default 1); it can be set globally or inside a single block entry to override the global value for that material.',
   text: JSON.stringify(data, null, 2), ok: 'Apply',
   onOk: t => { try { applyData(JSON.parse(t)); closeModal(); toast('Block data applied'); } catch (err) { toast(err.message, true); } },
   alt: 'Reset to starter set', onAlt: () => { if (confirm('Reset to starter data?')) { applyData(structuredClone(DEFAULT_DATA)); closeModal(); toast('Reset'); } }
@@ -1265,7 +1350,7 @@ function printBlueprints() {
         const sh = SHAPES[(raw >> 8) & 15] || SHAPES[0], cx = x * cell + cell / 2, cy = z * cell + cell / 2;
         if (sh.ab) {
           g.font = `bold ${Math.floor(cell * 0.42)}px sans-serif`; g.fillText(sym(v - 1), cx, cy - cell * 0.17);
-          g.font = `${Math.floor(cell * 0.32)}px sans-serif`; g.fillText(sh.ab + (sh.id === 'wall' ? (((raw >> 12) & 1) ? '↕' : '↔') : sh.dir ? ARROWS[(raw >> 12) & 3] : ''), cx, cy + cell * 0.26);
+          g.font = `${Math.floor(cell * 0.32)}px sans-serif`; g.fillText(sh.ab + (['wall', 'window'].includes(sh.id) ? (((raw >> 12) & 1) ? '↕' : '↔') : sh.dir ? ARROWS[(raw >> 12) & 3] : ''), cx, cy + cell * 0.26);
         } else { g.font = `bold ${Math.floor(cell * 0.6)}px sans-serif`; g.fillText(sym(v - 1), cx, cy + 1); }
       }
     }
@@ -1299,7 +1384,7 @@ function setPanels(l, r) {
   store.set('ecoplanner.panels', (l ? 'L' : '') + (r ? 'R' : '')); resize();
 }
 const panelState = () => [!appEl.classList.contains('hideL'), !appEl.classList.contains('hideR')];
-document.addEventListener('click', e => { if (e.detail > 0 && e.target.closest && e.target.closest('#left button, #figPanel button')) cv.focus(); });
+document.addEventListener('click', e => { if (e.detail > 0 && e.target.closest && e.target.closest('#left button, #figPanel button, #itemPanel button')) cv.focus(); });
 $('#tgL').onclick = () => { const [l, r] = panelState(); setPanels(!l, r); };
 $('#tgR').onclick = () => { const [l, r] = panelState(); setPanels(l, !r); };
 addEventListener('keydown', e => {
@@ -1309,10 +1394,11 @@ addEventListener('keydown', e => {
 });
 { const sv = store.get('ecoplanner.panels'); if (sv !== null) setPanels(sv.includes('L'), sv.includes('R')); }
 
+addEventListener('keydown', e => { if (e.key === 'Escape' && $('#itemPanel').style.display === 'block' && $('#itemPanel').contains(document.activeElement)) { toggleItemPanel(false); $('#bItems').focus(); e.stopPropagation(); } }, true);
 addEventListener('keydown', e => { if (e.key === 'Escape' && $('#figPanel').style.display === 'block' && $('#figPanel').contains(document.activeElement)) { toggleFigPanel(false); $('#bFig').focus(); e.stopPropagation(); } }, true);
 
 /* expose toggle state to assistive tech: mirror the green "on" class into aria-pressed */
-const PRESSED = '[data-tool],[data-fig],[data-filled],[data-or],#shapes button,.pal button,#tgL,#tgR';
+const PRESSED = '[data-tool],[data-fig],[data-item],[data-filled],[data-or],#shapes button,.pal button,#tgL,#tgR';
 function syncPressed() { document.querySelectorAll(PRESSED).forEach(b => b.setAttribute('aria-pressed', b.classList.contains('on') ? 'true' : 'false')); }
 new MutationObserver(syncPressed).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
 syncPressed();
@@ -1321,5 +1407,5 @@ syncPressed();
 makeThreeMats(); buildPalette(); buildShapes(); updateSelUI(); refreshFigUI(); buildFrame(); syncSizeInputs(); setLayer(0); resize();
 try { const a = store.get('ecoplanner.autosave'); if (a) deserialize(JSON.parse(a)); else focusCam(); } catch { focusCam(); }
 window.__eco = { selectConnected, get grid() { return grid; }, get size() { return size; }, get clip() { return clip; }, get sel() { return sel; }, setSel, rebuild, setLayer, camera, controls };
-initTutorial({ bus, serialize, deserialize, setTool, setShape, selectMat, setLayer, toggleFigPanel, setSel, getState: () => ({ tool, cur, curShape, curRot, layer, sel, grid, size }), store });
+initTutorial({ bus, serialize, deserialize, setTool, setShape, selectMat, setLayer, toggleFigPanel, toggleItemPanel, setSel, getState: () => ({ tool, cur, curShape, curRot, layer, sel, grid, size }), store });
 loop();
