@@ -103,6 +103,10 @@ td{padding:2px 4px;border-bottom:1px solid #262d35}
 td.n{text-align:right;font-variant-numeric:tabular-nums}
 .note{color:#a3aeba;font-size:12px;margin-top:6px}
 .row{display:flex;gap:6px;align-items:center;margin:4px 0}
+#terrainModal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:10}
+#terrainModal .box{background:#1d2228;border:1px solid #38414b;border-radius:8px;padding:14px;width:min(560px,92vw);max-height:90vh;overflow:auto;display:flex;flex-direction:column;gap:8px}
+#terrainModal input[type=text],#terrainModal input[type=number]{width:100%}
+#tPrev{width:100%;max-height:240px;object-fit:contain;image-rendering:pixelated;background:#1b1f24;border:1px solid #38414b}
 #modal,#shareModal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:10}
 #modal .box,#shareModal .box{background:#1d2228;border:1px solid #38414b;border-radius:8px;padding:14px;width:min(760px,92vw);max-height:90vh;display:flex;flex-direction:column;gap:8px}
 #shareModal textarea{height:16vh;font-family:Consolas,monospace;font-size:12px;width:100%;word-break:break-all}
@@ -173,6 +177,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
     <button id="bImport" title="Open a saved build file">Open…</button>
     <button id="bExport" title="Export the build as a file">Export file</button>
     <button id="bShare" aria-haspopup="dialog">Share code</button>
+    <button id="bTerrain" aria-haspopup="dialog" title="Copy the ground shape from an Eco server">Import terrain</button>
     <button id="bHelp" aria-haspopup="dialog" title="Controls and shortcuts (?)">? Help</button>
     <button id="tgR" class="on" aria-controls="right" title="Show/hide the shopping list panel (period key)">Lists ☰</button>
     <input type="file" id="file" accept=".json,application/json" hidden>
@@ -278,6 +283,19 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
   <div class="note" id="mHelp"></div>
   <textarea id="mText" aria-labelledby="mTitle" spellcheck="false"></textarea>
   <div class="row"><button id="mOk"></button><button id="mAlt" style="display:none"></button><span class="sp"></span><button id="mClose">Close</button></div>
+</div></div>
+<div id="terrainModal"><div class="box" role="dialog" aria-modal="true" aria-labelledby="tTitle">
+  <b id="tTitle">Import terrain from an Eco server</b>
+  <div class="note" style="margin:0">Copies the ground shape (grass and water) around a point, in the size of your plan. The lowest dry ground becomes layer 0.</div>
+  <label for="tUrl">Server link</label>
+  <input type="text" id="tUrl" value="http://eco.wlg-berlin.eu:3001" spellcheck="false">
+  <label for="tFile">or the height map file (HeightMapLatest.gif)</label>
+  <input type="file" id="tFile" accept="image/*">
+  <div class="row"><label for="tX">Centre X</label><input type="number" id="tX" value="800"><label for="tZ">Centre Z</label><input type="number" id="tZ" value="800"></div>
+  <div class="row"><label for="tSea">Sea level</label><input type="number" id="tSea" value="60" min="0" max="255"><label for="tThick">Thickness (1-3)</label><input type="number" id="tThick" value="3" min="1" max="3"></div>
+  <canvas id="tPrev" width="32" height="32" aria-label="Preview of the terrain area"></canvas>
+  <div class="note" id="tStatus" role="status" style="margin:0"></div>
+  <div class="row"><button id="tPreview">Preview</button><button id="tImport">Import</button><span class="sp"></span><button id="tClose">Close</button></div>
 </div></div>
 <div id="shareModal"><div class="box" role="dialog" aria-modal="true" aria-labelledby="shTitle">
   <b id="shTitle">Your share code</b>
