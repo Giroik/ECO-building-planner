@@ -428,7 +428,9 @@ function pick(e) {
       if (inB(px, layer, pz)) { place = [px, layer, pz]; if (tp < tVox) { /* plane in front of voxel */ } }
     }
   }
-  return { hit, place };
+  let paint = null;   // Paint tool: the cell of the current layer under the cursor, whatever is in front of it
+  if (d.y < -1e-9 && o.y > layer) { const tp = (layer - o.y) / d.y, px = Math.floor(o.x + d.x * tp), pz = Math.floor(o.z + d.z * tp); if (inB(px, layer, pz)) paint = [px, layer, pz]; }
+  return { hit, place, paint };
 }
 
 /* ------------------------------ editing ------------------------------ */
@@ -440,7 +442,8 @@ const tagSel = (batch, before) => { batch.selB = before; batch.selA = sel; };   
 
 function applyHover(batch) {
   if (!hover) return;
-  if (tool === 'place' && hover.place) { const [x, y, z] = hover.place, i = idx(x, y, z); if (!grid[i]) { setCell(i, curVal(), batch); lastCell = hover.place.slice(); } }
+  if (tool === 'paint' && hover.paint) { const [x, y, z] = hover.paint, i = idx(x, y, z); if (!grid[i]) { setCell(i, curVal(), batch); lastCell = hover.paint.slice(); } }
+  else if (tool === 'place' && hover.place) { const [x, y, z] = hover.place, i = idx(x, y, z); if (!grid[i]) { setCell(i, curVal(), batch); lastCell = hover.place.slice(); } }
   else if (tool === 'erase' && hover.hit) {
     const hi = idx(...hover.hit), hv = grid[hi]; setCell(hi, 0, batch); lastCell = hover.hit.slice();
     if (isObj(hv)) { const oy = hover.hit[1] + (hv & 0x4000 ? -1 : 1); if (oy >= 0 && oy < size.y) { const oi = idx(hover.hit[0], oy, hover.hit[2]); if (isObj(grid[oi])) setCell(oi, 0, batch); } }   // the other half of a door
@@ -849,11 +852,11 @@ function updateHover(e) {
   if (pasting) { ghost.visible = false; boxPrev.visible = false; linePrev.visible = false; showPaste(hover.place || null); return; }
   if (tool === 'item') { updateItemHover(); return; }
   const show = tool === 'erase' || tool === 'pick' || tool === 'boxerase' ? hover.hit : hover.place;
-  const t = (tool === 'boxfill' || tool === 'place' || tool === 'figure') ? hover.place : (tool === 'boxerase' || tool === 'select' ? (hover.hit || hover.place) : hover.hit);
+  const t = tool === 'paint' ? hover.paint : (tool === 'boxfill' || tool === 'place' || tool === 'figure') ? hover.place : (tool === 'boxerase' || tool === 'select' ? (hover.hit || hover.place) : hover.hit);
   if (t) {
     ghost.visible = true; ghost.position.set(t[0] + 0.5, t[1] + 0.5, t[2] + 0.5);
     const del = tool === 'erase' || tool === 'boxerase';
-    const sp = !del && (tool === 'place' || tool === 'boxfill' || tool === 'figure'), sIdx = sp ? curShape : 0;
+    const sp = !del && (tool === 'place' || tool === 'paint' || tool === 'boxfill' || tool === 'figure'), sIdx = sp ? curShape : 0;
     const gk = cur + ':' + sIdx;
     if (ghost.userData.s !== gk) { const G = geoFor(cur, sIdx); ghost.geometry = G.g; ghostEdge.geometry = G.e; ghost.userData.s = gk; }
     ghost.rotation.y = sp && SHAPES[sIdx].dir ? curRot * Math.PI / 2 : 0;
@@ -911,7 +914,7 @@ cv.addEventListener('pointerdown', e => {
     if (t) { lineStart = t.slice(); updateHover(e); return; } // Shift+click with no start yet: set it
   }
   if (tool === 'place') { const b = []; applyHover(b); commit(b); }   // one block per click, never a stroke
-  else if (tool === 'erase') { cv.setPointerCapture(e.pointerId); stroke = []; applyHover(stroke); }
+  else if (tool === 'erase' || tool === 'paint') { cv.setPointerCapture(e.pointerId); stroke = []; applyHover(stroke); }
   else if (tool === 'selectcon') { if (hover.hit) selectConnected(idx(...hover.hit)); else setSel(null); }
   else if (tool === 'pick') { if (hover.hit && !isObj(grid[idx(...hover.hit)])) { const v = grid[idx(...hover.hit)]; selectMat(v & 255); setShape((v >> 8) & 15, (v >> 12) & 3); setTool('place'); } }
   else if (tool === 'item') placeItem();
@@ -1032,7 +1035,7 @@ addEventListener('keydown', e => {
   else if (e.key.toLowerCase() === 'r' && !e.ctrlKey && (sel || pasting)) transformClip('rot');   // R rotates the selection / paste preview
   else if (e.key.toLowerCase() === 'r' && !e.ctrlKey) setShape(curShape, curRot + (e.shiftKey ? 3 : 1));
   else if (e.key.toLowerCase() === 't' && !e.ctrlKey) { let n = curShape; for (let k = 0; k < SHAPES.length; k++) { n = (n + (e.shiftKey ? SHAPES.length - 1 : 1)) % SHAPES.length; if (allowed(cur, n)) break; } setShape(n, curRot); }
-  else if ('123456'.includes(e.key) && e.key) setTool(['place', 'selectcon', 'erase', 'pick', 'boxerase', 'select'][+e.key - 1]);
+  else if ('1234567'.includes(e.key) && e.key) setTool(['place', 'selectcon', 'erase', 'pick', 'boxerase', 'paint', 'select'][+e.key - 1]);
 });
 
 /* size */

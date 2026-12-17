@@ -109,7 +109,8 @@ Pick a **block** from the palette and a **shape** (cube, floors, stairs, slope, 
 | **Erase** | `3` | Left-click to remove a block |
 | **Pick** | `4` | Click a block to take its material and shape |
 | **Box erase** | `5` | Click two corners to clear an area |
-| **Select with box** | `6` | See [Selecting and editing](#-selecting-and-editing) |
+| **Paint layer** | `6` | Hold the left button and drag to place many blocks, only on the current layer |
+| **Select with box** | `7` | See [Selecting and editing](#-selecting-and-editing) |
 
 Shapes that have a direction (stairs, slopes) can be turned with `R` or the **Rotate** button, and `T` cycles to the next shape.
 The **Size** menu in the top bar changes the build area (Medium, Large, Huge or Custom).
@@ -148,7 +149,7 @@ Open the **Items** button next to Figures for things that are not blocks. Right 
 | Tool | How |
 |------|-----|
 | **Select** (`2`) | Click a block and the whole connected structure is selected |
-| **Select with box** (`6`) | Three clicks: first corner, opposite corner, then height |
+| **Select with box** (`7`) | Three clicks: first corner, opposite corner, then height |
 
 **What you can do with a selection**
 
@@ -210,7 +211,7 @@ Your build is also autosaved in the browser. The `saves` folder is ignored by gi
 
 | Key | Action |
 |-----|--------|
-| `1` - `6` | Choose tool |
+| `1` - `7` | Choose tool |
 | `R` | Rotate shape, or rotate selection / paste preview |
 | `T` | Next shape |
 | `W` `A` `S` `D` / `Q` `E` | Fly around / down and up |
