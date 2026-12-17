@@ -105,7 +105,7 @@ let data = (() => {
 let mats = data.blocks;
 let size = { x: 32, y: 32, z: 32 };
 let grid = new Uint16Array(size.x * size.y * size.z); // low 8 bits material, bits 8-11 shape, bits 12-13 rotation
-let cur = 1, curShape = 0, curRot = 0, tool = 'place', layer = 0, slice = false, sliceLow = false, lastE = null, lastCell = null, lineStart = null, shiftDown = false, altDown = false;
+let cur = 1, curShape = 0, curRot = 0, tool = 'place', layer = 0, depth = 0, showUnder = false, slice = false, sliceLow = false, lastE = null, lastCell = null, lineStart = null, shiftDown = false, altDown = false;
 let undoS = [], redoS = [];
 let dirty = true, needsRender = true;
 let counts = [], shapeCounts = [], objCounts = new Array(16).fill(0);
@@ -113,7 +113,8 @@ let boxEnd = null;   // current opposite corner of the box being drawn (follows 
 let hover = null, boxA = null, boxB = null, stroke = null;   // boxB: 2nd corner of the 3-click box select
 
 const idx = (x, y, z) => (y * size.z + z) * size.x + x;
-const inB = (x, y, z) => x >= 0 && y >= 0 && z >= 0 && x < size.x && y < size.y && z < size.z;
+const lowF = () => showUnder ? 0 : depth;   // lowest visible/editable row: underground rows (below ground level) exist in the grid only when depth > 0
+const inB = (x, y, z) => x >= 0 && y >= lowF() && z >= 0 && x < size.x && y < size.y && z < size.z;
 
 /* ------------------------------ three ------------------------------ */
 const cv = $('#cv');
@@ -127,6 +128,7 @@ controls.mouseButtons = { LEFT: -1, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.
 controls.maxPolarAngle = Math.PI * 0.62;
 controls.addEventListener('change', () => needsRender = true);
 cv.addEventListener('contextmenu', e => e.preventDefault());
+const world = new THREE.Group(); scene.add(world);   // everything in the build; shifted down by the underground depth so ground level stays at world y = 0
 scene.add(new THREE.AmbientLight(0xffffff, 0.75));
 const sun = new THREE.DirectionalLight(0xffffff, 1.1); sun.position.set(0.6, 1, 0.4); scene.add(sun);
 const sun2 = new THREE.DirectionalLight(0xffffff, 0.35); sun2.position.set(-0.7, 0.3, -0.5); scene.add(sun2);
@@ -273,40 +275,43 @@ function makeThreeMats() {
     return new THREE.MeshLambertMaterial({ color: m.color, map: tex, transparent: tr, opacity: tr ? m.alpha : 1, depthWrite: !tr });
   })];
 }
-const blocksGroup = new THREE.Group(); scene.add(blocksGroup);
-const frame = new THREE.Group(); scene.add(frame);
+const blocksGroup = new THREE.Group(); world.add(blocksGroup);
+const frame = new THREE.Group(); world.add(frame);
 let layerGrid = null, ground = null;
 
 function buildFrame() {
   frame.clear();
   const { x: X, y: Y, z: Z } = size;
+  const lf = lowF();
   ground = new THREE.Mesh(new THREE.PlaneGeometry(X, Z), new THREE.MeshBasicMaterial({ color: 0x242a31 }));
-  ground.rotation.x = -Math.PI / 2; ground.position.set(X / 2, -0.02, Z / 2); frame.add(ground);
+  ground.rotation.x = -Math.PI / 2; ground.position.set(X / 2, lf - 0.02, Z / 2); frame.add(ground);
+  const gz = new THREE.Mesh(new THREE.PlaneGeometry(X, Z), new THREE.MeshBasicMaterial({ color: 0xb4f0ae, transparent: true, opacity: 0.05, depthWrite: false, side: THREE.DoubleSide }));   // soft green, see-through ground level (height 0)
+  gz.rotation.x = -Math.PI / 2; gz.position.set(X / 2, depth - 0.01, Z / 2); gz.renderOrder = 1; frame.add(gz);
   const pts = [];
   for (let i = 0; i <= X; i++) pts.push(i, 0, 0, i, 0, Z);
   for (let i = 0; i <= Z; i++) pts.push(0, 0, i, X, 0, i);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
   layerGrid = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x4a5663, transparent: true, opacity: 0.55 }));
   frame.add(layerGrid);
-  const e = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(X, Y, Z)), new THREE.LineBasicMaterial({ color: 0x3a444f }));
-  e.position.set(X / 2, Y / 2, Z / 2); frame.add(e);
+  const e = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(X, Y - lf, Z)), new THREE.LineBasicMaterial({ color: 0x3a444f }));
+  e.position.set(X / 2, lf + (Y - lf) / 2, Z / 2); frame.add(e);
   layerGrid.position.y = layer + 0.001;
 }
 
 const ghost = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false }));
 const ghostEdge = new THREE.LineSegments(new THREE.EdgesGeometry(boxGeo), new THREE.LineBasicMaterial({ color: 0xffffff }));
-ghost.add(ghostEdge); ghost.visible = false; scene.add(ghost);
+ghost.add(ghostEdge); ghost.visible = false; world.add(ghost);
 const boxPrev = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({ color: 0x7fd17a, transparent: true, opacity: 0.25, depthWrite: false }));
 boxPrev.add(new THREE.LineSegments(new THREE.EdgesGeometry(boxGeo), new THREE.LineBasicMaterial({ color: 0x7fd17a })));
-boxPrev.visible = false; scene.add(boxPrev);
+boxPrev.visible = false; world.add(boxPrev);
 // Shift+click straight-line preview
 const LINE_MAX = 600;
 const linePrev = new THREE.InstancedMesh(boxGeo, new THREE.MeshBasicMaterial({ color: 0x7fd17a, transparent: true, opacity: 0.4, depthWrite: false }), LINE_MAX);
-linePrev.frustumCulled = false; linePrev.count = 0; linePrev.visible = false; scene.add(linePrev);
+linePrev.frustumCulled = false; linePrev.count = 0; linePrev.visible = false; world.add(linePrev);
 // Lit-up start block of the Shift line (the block under the cursor when Shift is pressed)
 const startMark = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.55, depthWrite: false }));
 startMark.add(new THREE.LineSegments(new THREE.EdgesGeometry(boxGeo), new THREE.LineBasicMaterial({ color: 0xffd34d })));
-startMark.scale.setScalar(1.06); startMark.visible = false; scene.add(startMark);
+startMark.scale.setScalar(1.06); startMark.visible = false; world.add(startMark);
 
 function resize() {
   const r = $('#view').getBoundingClientRect();
@@ -316,7 +321,8 @@ function resize() {
 new ResizeObserver(resize).observe($('#view'));
 
 function focusCam() {
-  const { x: X, y: Y, z: Z } = size, m = Math.max(X, Z);
+  const { x: X, z: Z } = size, Y = size.y - depth, m = Math.max(X, Z);
+  world.position.y = -depth;
   controls.target.set(X / 2, Math.min(Y, 8) / 2, Z / 2);
   camera.position.set(X / 2 + m * 0.9, Math.max(Y * 0.5, m * 0.7), Z / 2 + m * 1.2);
   camera.far = m * 10; camera.updateProjectionMatrix(); controls.update(); needsRender = true;
@@ -326,7 +332,7 @@ function focusCam() {
 function rebuild() {
   dirty = false;
   const { x: X, y: Y, z: Z } = size, XZ = X * Z;
-  const cut = slice ? Math.min(layer, Y - 1) : Y - 1, low = sliceLow ? Math.min(layer, Y - 1) : 0;
+  const cut = slice ? Math.min(layer, Y - 1) : Y - 1, low = Math.max(lowF(), sliceLow ? Math.min(layer, Y - 1) : 0);
   const tr = [false, ...mats.map(m => m.alpha != null && m.alpha < 1)];
   const lists = new Map(), objCells = [];
   counts = new Array(mats.length + 1).fill(0);
@@ -386,21 +392,21 @@ const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function pick(e) {
   const r = cv.getBoundingClientRect();
   ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-  ray.setFromCamera(ndc, camera);
-  const { x: X, y: Y, z: Z } = size, cut = slice ? Math.min(layer, Y - 1) : Y - 1, low = sliceLow ? Math.min(layer, Y - 1) : 0;
+  ray.setFromCamera(ndc, camera); ray.ray.origin.y += depth;
+  const { x: X, y: Y, z: Z } = size, cut = slice ? Math.min(layer, Y - 1) : Y - 1, low = Math.max(lowF(), sliceLow ? Math.min(layer, Y - 1) : 0);
   const o = ray.ray.origin, d = ray.ray.direction;
-  const oa = [o.x, o.y, o.z], da = [d.x, d.y, d.z], hi = [X, Y, Z];
+  const oa = [o.x, o.y, o.z], da = [d.x, d.y, d.z], hi = [X, Y, Z], lo0 = [0, lowF(), 0];
   let tmin = 0, tmax = Infinity, ea = -1, es = 0, ok = true;
   for (let k = 0; k < 3; k++) {
-    if (Math.abs(da[k]) < 1e-9) { if (oa[k] < 0 || oa[k] > hi[k]) ok = false; continue; }
-    let t1 = (0 - oa[k]) / da[k], t2 = (hi[k] - oa[k]) / da[k]; if (t1 > t2) [t1, t2] = [t2, t1];
+    if (Math.abs(da[k]) < 1e-9) { if (oa[k] < lo0[k] || oa[k] > hi[k]) ok = false; continue; }
+    let t1 = (lo0[k] - oa[k]) / da[k], t2 = (hi[k] - oa[k]) / da[k]; if (t1 > t2) [t1, t2] = [t2, t1];
     if (t1 > tmin) { tmin = t1; ea = k; es = da[k] > 0 ? -1 : 1; }
     tmax = Math.min(tmax, t2);
   }
   let hit = null, tVox = Infinity, normal = null;
   if (ok && tmin <= tmax) {
     const p = [0, 1, 2].map(k => oa[k] + da[k] * (tmin + 1e-6));
-    const c = p.map((v, k) => Math.min(hi[k] - 1, Math.max(0, Math.floor(v))));
+    const c = p.map((v, k) => Math.min(hi[k] - 1, Math.max(lo0[k], Math.floor(v))));
     const step = da.map(v => v > 0 ? 1 : v < 0 ? -1 : 0);
     const tM = [0, 1, 2].map(k => step[k] > 0 ? (c[k] + 1 - p[k]) / da[k] : step[k] < 0 ? (p[k] - c[k]) / -da[k] : Infinity);
     const tD = da.map(v => v !== 0 ? Math.abs(1 / v) : Infinity);
@@ -413,7 +419,7 @@ function pick(e) {
       }
       let k = tM[0] < tM[1] ? (tM[0] < tM[2] ? 0 : 2) : (tM[1] < tM[2] ? 1 : 2);
       tCur = tmin + tM[k]; c[k] += step[k]; tM[k] += tD[k]; last = k; lastSign = -step[k];
-      if (c[0] < 0 || c[1] < 0 || c[2] < 0 || c[0] >= X || c[1] >= Y || c[2] >= Z) break;
+      if (c[0] < 0 || c[1] < lo0[1] || c[2] < 0 || c[0] >= X || c[1] >= Y || c[2] >= Z) break;
     }
   }
   let place = null;
@@ -464,11 +470,11 @@ const curVal = () => mk(cur, curShape, SHAPES[curShape].dir ? curRot : 0);
 function heightAt(e, bx, bz, fallback) {
   const r = cv.getBoundingClientRect();
   ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-  ray.setFromCamera(ndc, camera);
+  ray.setFromCamera(ndc, camera); ray.ray.origin.y += depth;
   const o = ray.ray.origin, d = ray.ray.direction, den = 1 - d.y * d.y;
   if (den < 1e-4) return fallback;
   const w0 = [o.x - (bx + 0.5), o.y, o.z - (bz + 0.5)], d0 = d.x * w0[0] + d.y * w0[1] + d.z * w0[2];
-  return Math.min(size.y - 1, Math.max(0, Math.floor((w0[1] - d.y * d0) / den)));
+  return Math.min(size.y - 1, Math.max(lowF(), Math.floor((w0[1] - d.y * d0) / den)));
 }
 const box3 = () => tool === 'select' || tool === 'boxerase' || tool === 'figure';   // tools that use the 3-click box (corner, opposite corner, height)
 function boxTarget() { return tool === 'boxerase' || tool === 'select' ? (hover && (hover.hit || hover.place)) : (hover && hover.place); }
@@ -487,7 +493,7 @@ let curFig = 'ellipse', figFilled = true, figOrient = 'floor';
 const figOpts = () => ({ filled: figFilled, t: Math.max(1, Math.floor(+$('#figT').value) || 1), orient: figOrient, flip: $('#figFlip').checked });
 const FIG_MAX = 40000;
 const figPrev = new THREE.InstancedMesh(boxGeo, new THREE.MeshBasicMaterial({ color: 0x7fd17a, transparent: true, opacity: 0.4, depthWrite: false }), FIG_MAX);
-figPrev.frustumCulled = false; figPrev.count = 0; figPrev.visible = false; scene.add(figPrev);
+figPrev.frustumCulled = false; figPrev.count = 0; figPrev.visible = false; world.add(figPrev);
 // Cells of a figure inside the box lo..hi (inclusive). Cell centres are tested against shrunken shapes to make outlines.
 function figCells(kind, lo, hi, o) {
   const dim = [hi[0] - lo[0] + 1, hi[1] - lo[1] + 1, hi[2] - lo[2] + 1], c0 = [(lo[0] + hi[0] + 1) / 2, (lo[1] + hi[1] + 1) / 2, (lo[2] + hi[2] + 1) / 2];
@@ -577,7 +583,7 @@ $('#figT').oninput = () => { if (lastE) updateHover(lastE); }; $('#figFlip').onc
 // Pick an item in the Items menu, then click where it goes. A door fills 2 cells (one above the other) and turns to run along the walls beside it.
 let curItem = 0, itemRot = 0, itemAuto = true;   // curItem: 1-based index into OBJECTS
 const itemGhost = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({ color: 0x7fd17a, transparent: true, opacity: 0.55, depthWrite: false }));
-itemGhost.visible = false; scene.add(itemGhost);
+itemGhost.visible = false; world.add(itemGhost);
 const solidAt = (x, y, z) => inB(x, y, z) && grid[idx(x, y, z)] !== 0 ? 1 : 0;
 function itemRotation(t) {
   if (!itemAuto) return itemRot;
@@ -616,8 +622,8 @@ document.querySelectorAll('#items [data-item]').forEach(b => b.onclick = () => {
 let sel = null, clip = null, pasting = false, pasteAt = null;
 const selBox = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.12, depthWrite: false }));
 selBox.add(new THREE.LineSegments(new THREE.EdgesGeometry(boxGeo), new THREE.LineBasicMaterial({ color: 0xffd34d })));
-selBox.visible = false; scene.add(selBox);
-const pasteGroup = new THREE.Group(); pasteGroup.visible = false; scene.add(pasteGroup);
+selBox.visible = false; world.add(selBox);
+const pasteGroup = new THREE.Group(); pasteGroup.visible = false; world.add(pasteGroup);
 const pasteBox = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({ color: 0x6cb4ff, transparent: true, opacity: 0.08, depthWrite: false }));
 pasteBox.add(new THREE.LineSegments(new THREE.EdgesGeometry(boxGeo), new THREE.LineBasicMaterial({ color: 0x6cb4ff })));
 pasteGroup.add(pasteBox);
@@ -632,7 +638,7 @@ function updateSelUI() {
   $('#bFlipX').disabled = $('#bFlipZ').disabled = $('#bRot90').disabled = !clip && !sel;
 }
 /* Move gizmo: X/Y/Z arrows on the selection; drag an arrow to move the selected blocks along that axis */
-const gizmo = new THREE.Group(); gizmo.visible = false; scene.add(gizmo);
+const gizmo = new THREE.Group(); gizmo.visible = false; world.add(gizmo);
 const GIZ_COL = [0xe53935, 0x43a047, 0x1e88e5];   // X red, Y green, Z blue
 const gizArrows = GIZ_COL.map((c, k) => {
   const m = new THREE.MeshBasicMaterial({ color: c, depthTest: false, transparent: true });
@@ -655,7 +661,7 @@ function updateGizmo() {
 function axisParam(e, k) {   // where along axis k (through the selection centre) the mouse ray comes closest
   const r = cv.getBoundingClientRect();
   ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-  ray.setFromCamera(ndc, camera);
+  ray.setFromCamera(ndc, camera); ray.ray.origin.y += depth;
   const o = ray.ray.origin, d = [ray.ray.direction.x, ray.ray.direction.y, ray.ray.direction.z], oa = [o.x, o.y, o.z];
   const w0 = [0, 1, 2].map(i => oa[i] - (sel.lo[i] + sel.hi[i] + 1) / 2), d0 = d[0] * w0[0] + d[1] * w0[1] + d[2] * w0[2], den = 1 - d[k] * d[k];
   return den < 1e-4 ? 0 : (w0[k] - d[k] * d0) / den;
@@ -672,7 +678,7 @@ function gizmoHit(e) {
 function dragMove(e) {
   const k = giz.k, X = size.x, Z = size.z, lim = [X, size.y, Z][k];
   const d = Math.round(axisParam(e, k) - giz.s0), lo = sel.lo[k], hi = sel.hi[k];
-  const nd = Math.max(-lo, Math.min(lim - 1 - hi, d));
+  const nd = Math.max((k === 1 ? lowF() : 0) - lo, Math.min(lim - 1 - hi, d));
   if (nd !== giz.d || !giz.orig) liveMove(nd);
   giz.d = nd; updateGizmo();
 }
@@ -780,7 +786,7 @@ function flipInPlace(kind, rev) {   // roll the selection 90° like a die, conte
   const { lo, hi, mask } = sel, w = hi[0] - lo[0] + 1, h = hi[1] - lo[1] + 1, d = hi[2] - lo[2] + 1;
   const nd = kind === 'x' ? [h, w, d] : [w, d, h];
   if (nd[0] > size.x || nd[1] > size.y || nd[2] > size.z) return toast('Does not fit in the build area', true);
-  const rc = rollCentre(), nlo = [0, 1, 2].map(k => Math.max(0, Math.min([size.x, size.y, size.z][k] - nd[k], k === 1 ? lo[1] : Math.round((k === 0 ? rc.cx : rc.cz) - nd[k] / 2))));   // x/z stay centred, bottom stays put
+  const rc = rollCentre(), nlo = [0, 1, 2].map(k => Math.max(k === 1 ? lowF() : 0, Math.min([size.x, size.y, size.z][k] - nd[k], k === 1 ? lo[1] : Math.round((k === 0 ? rc.cx : rc.cz) - nd[k] / 2))));   // x/z stay centred, bottom stays put
   const moved = [];
   for (let y = 0; y < h; y++) for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) {
     const i = idx(lo[0] + x, lo[1] + y, lo[2] + z); if (!grid[i] || (mask && !mask.has(i))) continue;
@@ -978,8 +984,9 @@ $('#bRot').onclick = () => setShape(curShape, curRot + 1);
 function selectMat(v) { cur = v; if (!allowed(cur, curShape)) curShape = 0; refreshShapeUI(); document.querySelectorAll('#pal button').forEach(b => b.classList.toggle('on', +b.dataset.v === v)); emit('mat'); }
 
 function setLayer(l) {
-  layer = Math.max(0, Math.min(size.y - 1, l)); $('#layer').value = layer;
-  $('#layerTxt').textContent = `Layer ${layer} (height ${layer + 1} of ${size.y})`;
+  layer = Math.max(lowF(), Math.min(size.y - 1, l)); $('#layer').value = layer;
+  const rel = layer - depth;
+  $('#layerTxt').textContent = rel < 0 ? `Layer ${rel} (underground, ${-rel} below ground of ${depth})` : `Layer ${rel} (height ${rel + 1} of ${size.y - depth})`;
   if (layerGrid) layerGrid.position.y = layer + 0.001;
   dirty = true; emit('layer');
 }
@@ -1011,7 +1018,7 @@ function moveCamera(dt) {
   if (_mv.lengthSq() === 0) return false;
   const speed = Math.max(6, camera.position.distanceTo(controls.target) * 0.9); // faster when zoomed out
   _mv.normalize().multiplyScalar(speed * dt);
-  _mv.y = Math.min(size.y, Math.max(0, controls.target.y + _mv.y)) - controls.target.y; // keep the orbit point between ground and build height
+  _mv.y = Math.min(size.y - depth, Math.max(-(showUnder ? depth : 0), controls.target.y + _mv.y)) - controls.target.y; // keep the orbit point between ground and build height
   camera.position.add(_mv); controls.target.add(_mv); controls.update();
   if (lastE) updateHover(lastE);
   needsRender = true; return true;
@@ -1040,23 +1047,39 @@ addEventListener('keydown', e => {
 
 /* size */
 function syncSizeInputs() {
-  $('#sx').value = size.x; $('#sy').value = size.y; $('#sz').value = size.z;
-  const m = Object.entries(PRESETS).find(([, v]) => v[0] === size.x && v[1] === size.y && v[2] === size.z);
+  const H = size.y - depth;
+  $('#sx').value = size.x; $('#sy').value = H; $('#sz').value = size.z;
+  const m = Object.entries(PRESETS).find(([, v]) => v[0] === size.x && v[1] === H && v[2] === size.z);
   $('#preset').value = m ? m[0] : 'custom';
-  $('#layer').max = size.y - 1;
+  $('#layer').min = lowF(); $('#layer').max = size.y - 1;
+  $('#under').checked = showUnder; $('#depthRow').style.display = showUnder ? '' : 'none'; if (depth) $('#depth').value = depth;
 }
-function resizeGrid(X, Y, Z, quiet) {
-  X = Math.max(1, Math.min(256, X | 0)); Y = Math.max(1, Math.min(256, Y | 0)); Z = Math.max(1, Math.min(256, Z | 0));
+function resizeGrid(X, H, Z, quiet, nd = depth) {   // H = build height above ground; nd = underground rows kept below it
+  X = Math.max(1, Math.min(256, X | 0)); H = Math.max(1, Math.min(256, H | 0)); Z = Math.max(1, Math.min(256, Z | 0));
+  const Y = H + nd, dy = nd - depth;
   if (X * Y * Z > MAX_CELLS) { toast(`Too big (${X * Y * Z} cells, max ${MAX_CELLS})`, true); return; }
   const ng = new Uint16Array(X * Y * Z); let lost = 0;
   for (let y = 0; y < size.y; y++) for (let z = 0; z < size.z; z++) for (let x = 0; x < size.x; x++) {
     const v = grid[idx(x, y, z)]; if (!v) continue;
-    if (x < X && y < Y && z < Z) ng[(y * Z + z) * X + x] = v; else lost++;
+    const ty = y + dy;
+    if (x < X && ty >= 0 && ty < Y && z < Z) ng[(ty * Z + z) * X + x] = v; else lost++;
   }
-  if (lost && !quiet && !confirm(`Shrinking removes ${lost} blocks. Continue?`)) { syncSizeInputs(); return; }
-  size = { x: X, y: Y, z: Z }; grid = ng; undoS = []; redoS = []; setSel(null); cancelPaste();
-  boxA = null; boxPrev.visible = false; syncSizeInputs(); buildFrame(); setLayer(Math.min(layer, Y - 1)); focusCam(); dirty = true;
+  if (lost && !quiet && !confirm(`Shrinking removes ${lost} blocks. Continue?`)) { syncSizeInputs(); return false; }
+  const wasLayer = layer - depth;
+  size = { x: X, y: Y, z: Z }; depth = nd; grid = ng; undoS = []; redoS = []; setSel(null); cancelPaste();
+  boxA = null; boxPrev.visible = false; syncSizeInputs(); buildFrame(); setLayer(wasLayer + depth); focusCam(); dirty = true;
+  return true;
 }
+/* underground layers: checkbox shows/hides them, the number is how deep (1-64) they go below ground level */
+function setUnder(on, d) {
+  if (on) {
+    d = Math.max(1, Math.min(64, Math.round(d) || 8)); $('#depth').value = d;
+    if (d !== depth && resizeGrid(size.x, size.y - depth, size.z, false, d) === false) { $('#depth').value = depth || 8; if (!depth) { showUnder = false; syncSizeInputs(); } return; }
+  }
+  showUnder = on; syncSizeInputs(); buildFrame(); setLayer(layer); focusCam(); dirty = true; emit('under');
+}
+$('#under').onchange = e => { const on = e.target.checked; setUnder(on, on && depth ? depth : +$('#depth').value); };
+$('#depth').onchange = e => { if (showUnder) setUnder(true, +e.target.value); };
 $('#preset').onchange = e => { const p = PRESETS[e.target.value]; if (p) resizeGrid(...p); else syncSizeInputs(); };
 $('#applysize').onclick = () => resizeGrid(+$('#sx').value, +$('#sy').value, +$('#sz').value);
 
@@ -1111,7 +1134,7 @@ function serialize() {
   const rle = []; let prev = grid[0], run = 0;
   for (let i = 0; i < grid.length; i++) { if (grid[i] === prev) run++; else { rle.push(prev, run); prev = grid[i]; run = 1; } }
   rle.push(prev, run);
-  return { format: 'eco-planner', v: 2, name: $('#pname').value, dataVersion: data.dataVersion, size: [size.x, size.y, size.z], palette: mats.map(m => m.id), rle };
+  return { format: 'eco-planner', v: 2, name: $('#pname').value, dataVersion: data.dataVersion, size: [size.x, size.y, size.z], depth, palette: mats.map(m => m.id), rle };
 }
 function deserialize(o) {
   if (!o || o.format !== 'eco-planner' || !Array.isArray(o.size) || !Array.isArray(o.rle)) throw new Error('Not an Eco Planner file');
@@ -1123,8 +1146,9 @@ function deserialize(o) {
     if (v && !nv) missing += r;
     if (nv) ng.fill(nv, p, Math.min(p + r, ng.length)); p += r;
   }
+  const dp = Math.max(0, Math.min(64, o.depth | 0)); depth = dp < Y ? dp : 0; showUnder = depth > 0;
   size = { x: X, y: Y, z: Z }; grid = ng; undoS = []; redoS = []; setSel(null); cancelPaste(); $('#pname').value = o.name || 'Untitled build';
-  syncSizeInputs(); buildFrame(); setLayer(Math.min(layer, Y - 1)); focusCam(); dirty = true;
+  syncSizeInputs(); buildFrame(); setLayer(Math.min(Math.max(layer, depth), Y - 1)); focusCam(); dirty = true;
   if (missing) toast(`${missing} blocks used block types missing from your data and were dropped`, true);
 }
 let saveT = 0;
@@ -1380,7 +1404,7 @@ function printBlueprints() {
     for (let x = 0; x <= w; x++) { g.moveTo(x * cell + .5, 0); g.lineTo(x * cell + .5, d * cell); }
     for (let z = 0; z <= d; z++) { g.moveTo(0, z * cell + .5); g.lineTo(w * cell, z * cell + .5); }
     g.stroke();
-    const h = document.createElement('h2'); h.textContent = `Layer ${y} (height ${y + 1})  ·  ` + Object.entries(counted).map(([v, n]) => `${sym(v - 1)}×${n}`).join('  ');
+    const h = document.createElement('h2'); h.textContent = (y < depth ? `Layer ${y - depth} (underground)` : `Layer ${y - depth} (height ${y - depth + 1})`) + '  ·  ' + Object.entries(counted).map(([v, n]) => `${sym(v - 1)}×${n}`).join('  ');
     sec.appendChild(h); sec.appendChild(c); P.appendChild(sec);
   }
   document.body.classList.add('printing'); window.print(); document.body.classList.remove('printing');
