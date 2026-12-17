@@ -524,7 +524,26 @@ function figBox(a, b) {
 }
 function doFigure(a, b) {
   const { lo, hi } = figBox(a, b), batch = [], v = curVal();
-  for (const c of figCells(curFig, lo, hi, figOpts())) if (inB(...c)) setCell(idx(...c), v, batch);
+  // Sloped shapes on a round or pointed figure each face the centre (uphill toward the middle), so every side looks outward-down.
+  const turn = ['sphere', 'dome', 'cone', 'pyramid'].includes(curFig) && ['stair', 'ramp', 'corner', 'inner'].includes(SHAPES[curShape].id);
+  const cx = (lo[0] + hi[0] + 1) / 2, cz = (lo[2] + hi[2] + 1) / 2;
+  const cells = figCells(curFig, lo, hi, figOpts()), has = new Set(cells.map(c => c.join()));
+  const cornerOn = turn && curFig === 'pyramid' && SHAPES[curShape].id === 'ramp' && allowed(cur, SHAPES.findIndex(q => q.id === 'corner'));
+  const CORNER_ROT = { '1,1': 0, '1,-1': 1, '-1,-1': 2, '-1,1': 3 };   // outward x,z signs -> corner rotation
+  for (const c of cells) if (inB(...c)) {
+    let val = v;
+    if (cornerOn) {   // roof edge cells that are open on two sides become roof corners
+      const sx = c[0] + 0.5 > cx ? 1 : -1, sz = c[2] + 0.5 > cz ? 1 : -1;
+      if (!has.has([c[0] + sx, c[1], c[2]].join()) && !has.has([c[0], c[1], c[2] + sz].join())) {
+        setCell(idx(...c), mk(cur, SHAPES.findIndex(q => q.id === 'corner'), CORNER_ROT[sx + ',' + sz]), batch); continue;
+      }
+    }
+    if (turn) {
+      const vx = cx - (c[0] + 0.5), vz = cz - (c[2] + 0.5);   // vector toward the centre
+      if (vx || vz) val = mk(cur, curShape, Math.abs(vx) > Math.abs(vz) ? (vx > 0 ? 3 : 1) : (vz > 0 ? 2 : 0));
+    }
+    setCell(idx(...c), val, batch);
+  }
   commit(batch);
 }
 function updateFigPreview() {
