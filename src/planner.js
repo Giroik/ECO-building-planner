@@ -11,7 +11,7 @@ import { initTutorial } from './tutorial.js';   // real Eco block meshes, genera
    further; anything else counts as a raw resource.
 ---------------------------------------------------------------- */
 const DEFAULT_DATA = {
-  dataVersion: 'recipes: wiki.play.eco 2026-12-13; shapes: ecogame.carbonitex.dev (Eco 14.3) + Window (all materials) + Doors + Terrain (grass, water)',
+  dataVersion: 'recipes: wiki.play.eco 2026-12-13; shapes: ecogame.carbonitex.dev (Eco 14.3) + Window (all materials) + Doors + Terrain (grass, water, sand, snow)',
   // block.shapes = shape ids allowed for that material (omit = all). Lists marked 'and N more' on the source site were truncated, so a few may be incomplete.
   // Items consumed per placed block of each shape (1 = one block item per placed shape; UNVERIFIED assumption, edit if the game differs).
   shapeCost: { slab: 1, slabtop: 1, stair: 1, ramp: 1, corner: 1, inner: 1, pillar: 1, wall: 1 },
@@ -84,7 +84,9 @@ const DEFAULT_DATA = {
     { id: 'dirt',         name: 'Dirt (terrain)',      cat: 'Terrain',  color: '#6b4a2f', recipe: { 'Dirt': 1 }, shapes: ['cube'] },
     // Terrain materials from the server import: free (never in the shopping list) and replaced by any block you place on them
     { id: 'grass',       name: 'Grass',               cat: 'Terrain',  color: '#69ae29', free: true, shapes: ['cube'] },
-    { id: 'water',       name: 'Water',               cat: 'Terrain',  color: '#2f6fc0', alpha: 0.55, free: true, shapes: ['cube'] }
+    { id: 'water',       name: 'Water',               cat: 'Terrain',  color: '#2f6fc0', alpha: 0.55, free: true, shapes: ['cube'] },
+    { id: 'sand',        name: 'Sand',                cat: 'Terrain',  color: '#e3cf86', free: true, shapes: ['cube'] },
+    { id: 'snow',        name: 'Snow',                cat: 'Terrain',  color: '#f2f5f7', free: true, shapes: ['cube'] }
   ]
 };
 const PRESETS = { medium: [32, 32, 32], large: [64, 48, 64], huge: [128, 64, 128] };
@@ -1434,40 +1436,55 @@ function printBlueprints() {
 // image: it sat at pixel (552, 628) of a 1600 px map, within about a block. Re-check if another server's map looks shifted.
 const MAP_DX = 8, MAP_DZ = 4;
 // Reads the server's HeightMapLatest.gif (grey value = block height, 1 pixel = 1 block) and builds grass/water around a centre point.
-let terrainImg = null;   // { src, w, h, d: Uint8Array of heights }
+let terrainImg = null;   // { src, w, h, d: Uint8Array of heights, k: Uint8Array of surface kinds (0 grass, 1 sand, 2 snow) or null }
+// Colours of TerrainLatest.gif that mean sand (beach, desert) and snow/ice; anything else on land stays grass.
+const SAND_RGB = [[232, 215, 129], [211, 173, 15]], SNOW_RGB = [[245, 245, 245], [176, 209, 195], [182, 213, 214]];
+function surfaceKind(r, g, b) {
+  const near = L => L.some(c => (c[0] - r) ** 2 + (c[1] - g) ** 2 + (c[2] - b) ** 2 < 300);
+  return near(SNOW_RGB) ? 2 : near(SAND_RGB) ? 1 : 0;
+}
+async function readPixels(blob) {
+  const bm = await createImageBitmap(blob), c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height;
+  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bm, 0, 0);
+  return { w: c.width, h: c.height, px: g.getImageData(0, 0, c.width, c.height).data };
+}
 async function loadHeightMap() {
-  const f = $('#tFile').files[0];
-  let blob, src;
-  if (f) { blob = f; src = 'file:' + f.name + ':' + f.size + ':' + f.lastModified; }
+  const f = $('#tFile').files[0], f2 = $('#tFile2').files[0];
+  let blob, blob2 = null, src;
+  if (f) { blob = f; blob2 = f2 || null; src = 'file:' + f.name + ':' + f.size + ':' + f.lastModified + (f2 ? ':' + f2.name + ':' + f2.size + ':' + f2.lastModified : ''); }
   else {
     let u = $('#tUrl').value.trim(); if (!u) throw new Error('Enter the server link or choose the height map file');
     if (!/^https?:\/\//i.test(u)) u = 'http://' + u;
-    u = u.replace(/\/+$/, '').replace(/\/Layers\/.*$/i, '') + '/Layers/HeightMapLatest.gif'; src = u;
+    const base = u.replace(/\/+$/, '').replace(/\/Layers\/.*$/i, ''); src = base;
     if (terrainImg && terrainImg.src === src) return terrainImg;
-    if (location.protocol === 'https:' && u.startsWith('http:')) throw new Error('This page is https, so the browser blocks the http server. Download HeightMapLatest.gif from the server page and choose the file instead');
-    try { const r = await fetch(u); if (!r.ok) throw new Error('HTTP ' + r.status); blob = await r.blob(); }
-    catch (e) { throw new Error('Could not download the height map (' + e.message + '). Download HeightMapLatest.gif from the server page and choose the file instead'); }
+    if (location.protocol === 'https:' && u.startsWith('http:')) throw new Error('This page is https, so the browser blocks the http server. Download HeightMapLatest.gif (and TerrainLatest.gif) from the server page and choose the files instead');
+    try { const r = await fetch(base + '/Layers/HeightMapLatest.gif'); if (!r.ok) throw new Error('HTTP ' + r.status); blob = await r.blob(); }
+    catch (e) { throw new Error('Could not download the height map (' + e.message + '). Download HeightMapLatest.gif and TerrainLatest.gif from the server page and choose the files instead'); }
+    try { const r = await fetch(base + '/Layers/TerrainLatest.gif'); if (r.ok) blob2 = await r.blob(); } catch {}   // colours are optional: without them everything is grass
   }
   if (terrainImg && terrainImg.src === src) return terrainImg;
-  const bm = await createImageBitmap(blob), c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height;
-  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bm, 0, 0);
-  const px = g.getImageData(0, 0, c.width, c.height).data, d = new Uint8Array(c.width * c.height);
-  for (let i = 0; i < d.length; i++) d[i] = px[i * 4];
-  return terrainImg = { src, w: c.width, h: c.height, d };
+  const H = await readPixels(blob), d = new Uint8Array(H.w * H.h);
+  for (let i = 0; i < d.length; i++) d[i] = H.px[i * 4];
+  let k = null;
+  if (blob2) {
+    const T = await readPixels(blob2);
+    if (T.w === H.w && T.h === H.h) { k = new Uint8Array(d.length); for (let i = 0; i < d.length; i++) k[i] = surfaceKind(T.px[i * 4], T.px[i * 4 + 1], T.px[i * 4 + 2]); }
+  }
+  return terrainImg = { src, w: H.w, h: H.h, d, k };
 }
 // Pure: columns -> block list. Ground zero (layer 0) = lowest dry ground, or sea level when water is in the area. Grass is a thin skin
 // (th blocks, longer only where a lower neighbour would leave a see-through gap); water is a single block at sea level.
 function buildTerrain(img, x0, z0, X, Z, sea, th) {
-  const top = new Int32Array(X * Z).fill(-1), wat = new Uint8Array(X * Z), eh = new Int32Array(X * Z).fill(-1);
+  const top = new Int32Array(X * Z).fill(-1), kind = new Uint8Array(X * Z), wat = new Uint8Array(X * Z), eh = new Int32Array(X * Z).fill(-1);
   let g = Infinity, outside = 0;
   for (let z = 0; z < Z; z++) for (let x = 0; x < X; x++) {
     const px = ((x0 + x) % img.w + img.w) % img.w, pz = ((z0 + z) % img.h + img.h) % img.h, k = z * X + x;   // Eco worlds wrap around at the edges
-    const h = img.d[pz * img.w + px]; wat[k] = h < sea ? 1 : 0; eh[k] = Math.max(h, sea); if (eh[k] < g) g = eh[k];
+    const h = img.d[pz * img.w + px]; wat[k] = h < sea ? 1 : 0; if (img.k) kind[k] = img.k[pz * img.w + px]; eh[k] = Math.max(h, sea); if (eh[k] < g) g = eh[k];
   }
   if (g === Infinity) return { cells: [], g: 0, relief: 0, outside, water: 0 };
   let relief = 0, water = 0;
   for (let k = 0; k < X * Z; k++) if (eh[k] >= 0) { top[k] = eh[k] - g; if (top[k] > relief) relief = top[k]; water += wat[k]; }
-  const cells = [];   // x, layer, z, 1 = grass / 2 = water
+  const cells = [];   // x, layer, z, 1 = grass / 2 = water / 3 = sand / 4 = snow
   for (let z = 0; z < Z; z++) for (let x = 0; x < X; x++) {
     const k = z * X + x, t = top[k]; if (t < 0) continue;
     if (wat[k]) { cells.push(x, t, z, 2); continue; }
@@ -1477,9 +1494,9 @@ function buildTerrain(img, x0, z0, X, Z, sea, th) {
     if (z > 0 && top[k - X] >= 0) nb = Math.min(nb, top[k - X]);
     if (z < Z - 1 && top[k + X] >= 0) nb = Math.min(nb, top[k + X]);
     const bottom = Math.max(0, Math.min(t - th + 1, nb + 1));
-    for (let y = bottom; y <= t; y++) cells.push(x, y, z, 1);
+    for (let y = bottom; y <= t; y++) cells.push(x, y, z, kind[k] === 2 ? 4 : kind[k] === 1 ? 3 : 1);
   }
-  return { cells, g, relief, outside, water, top, wat };
+  return { cells, g, relief, outside, water, top, wat, kind };
 }
 function terrainArgs() {
   const cx = Math.round(+$('#tX').value), cz = Math.round(+$('#tZ').value), sea = Math.round(+$('#tSea').value), th = Math.max(1, Math.min(3, Math.round(+$('#tThick').value) || 3));
@@ -1496,7 +1513,7 @@ function terrainDrawPreview(r) {
   const c = $('#tPrev'); c.width = size.x; c.height = size.z; const g = c.getContext('2d'), im = g.createImageData(size.x, size.z);
   for (let k = 0; k < size.x * size.z; k++) {
     let col = [27, 31, 36];
-    if (r.top && r.top[k] >= 0) col = r.wat[k] ? [47, 111, 192] : (f => [60 + 90 * f | 0, 120 + 70 * f | 0, 30 + 40 * f | 0])(r.relief ? r.top[k] / r.relief : 0);
+    if (r.top && r.top[k] >= 0) col = r.wat[k] ? [47, 111, 192] : r.kind[k] === 2 ? [240, 244, 247] : r.kind[k] === 1 ? [227, 207, 134] : (f => [60 + 90 * f | 0, 120 + 70 * f | 0, 30 + 40 * f | 0])(r.relief ? r.top[k] / r.relief : 0);
     im.data.set([...col, 255], k * 4);
   }
   g.putImageData(im, 0, 0);
@@ -1518,8 +1535,8 @@ $('#tPreview').onclick = async () => {
 $('#tImport').onclick = async () => {
   const st = $('#tStatus'); st.textContent = 'Loading…'; st.style.color = '';
   try {
-    const gi = mats.findIndex(m => m.id === 'grass') + 1, wi = mats.findIndex(m => m.id === 'water') + 1;
-    if (!gi || !wi) throw new Error('Your block data has no Grass/Water. Use Reset to starter set in the block data editor');
+    const ids = ['grass', 'water', 'sand', 'snow'].map(id => mats.findIndex(m => m.id === id) + 1);
+    if (ids.includes(0)) throw new Error('Your block data has no Grass/Water/Sand/Snow. Use Reset to starter set in the block data editor');
     const { a, r } = await terrainPrepare(); terrainDrawPreview(r);
     const hb = size.y - depth, batch = []; let placed = 0, clipped = 0, kept = 0;
     for (let i = 0; i < grid.length; i++) if (isTerrain(grid[i])) setCell(i, 0, batch);   // a new import replaces the old terrain, never your blocks
@@ -1527,7 +1544,7 @@ $('#tImport').onclick = async () => {
     for (let n = 0; n < r.cells.length; n += 4) {
       const x = r.cells[n], l = r.cells[n + 1], z = r.cells[n + 2], y = l + depth;
       if (l >= hb) { clipped++; continue; }
-      const i = idx(x, y, z), tm = r.cells[n + 3] === 2 ? wi : gi; tmpl[i] = tm;   // remembered even under a building, so it returns when the building leaves
+      const i = idx(x, y, z), tm = ids[r.cells[n + 3] - 1]; tmpl[i] = tm;   // remembered even under a building, so it returns when the building leaves
       if (grid[i]) { kept++; continue; }
       setCell(i, mk(tm, 0, 0), batch); placed++;
     }
