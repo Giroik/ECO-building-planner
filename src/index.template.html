@@ -106,6 +106,12 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 #terrainModal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:10}
 #terrainModal .box{background:#1d2228;border:1px solid #38414b;border-radius:8px;padding:14px;width:min(560px,92vw);max-height:90vh;overflow:auto;display:flex;flex-direction:column;gap:8px}
 #terrainModal input[type=text],#terrainModal input[type=number]{width:100%}
+#terrainModal .fld{display:flex;flex-direction:column;align-items:stretch;gap:3px;font-size:12px;color:#aab4be}
+#terrainModal .tgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}
+#terrainModal details{border:1px solid #38414b;border-radius:6px;padding:6px 10px;display:flex;flex-direction:column;gap:6px}
+#terrainModal .steps{margin:0;padding-left:20px;font-size:12px;color:#aab4be;display:flex;flex-direction:column;gap:3px}
+#terrainModal summary{cursor:pointer;font-size:12px}
+#terrainModal details[open] summary{margin-bottom:4px}
 #tPrev{width:100%;max-height:240px;object-fit:contain;image-rendering:pixelated;background:#1b1f24;border:1px solid #38414b}
 #modal,#shareModal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:10}
 #modal .box,#shareModal .box{background:#1d2228;border:1px solid #38414b;border-radius:8px;padding:14px;width:min(760px,92vw);max-height:90vh;display:flex;flex-direction:column;gap:8px}
@@ -286,15 +292,24 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
 </div></div>
 <div id="terrainModal"><div class="box" role="dialog" aria-modal="true" aria-labelledby="tTitle">
   <b id="tTitle">Import terrain from an Eco server</b>
-  <div class="note" style="margin:0">Copies the ground shape (grass, sand, snow and water) around a point, in the size of your plan. The lowest dry ground becomes layer 0.</div>
-  <label for="tUrl">Server link</label>
-  <input type="text" id="tUrl" value="http://eco.wlg-berlin.eu:3001" spellcheck="false">
-  <label for="tFile">or the height map file (HeightMapLatest.gif)</label>
-  <input type="file" id="tFile" accept="image/*">
-  <label for="tFile2">and the terrain colour file (TerrainLatest.gif, for sand and snow)</label>
-  <input type="file" id="tFile2" accept="image/*">
-  <div class="row"><label for="tX">Centre X</label><input type="number" id="tX" value="800"><label for="tZ">Centre Z</label><input type="number" id="tZ" value="800"></div>
-  <div class="row"><label for="tSea">Sea level</label><input type="number" id="tSea" value="60" min="0" max="255"><label for="tThick">Thickness (1-3)</label><input type="number" id="tThick" value="3" min="1" max="3"></div>
+  <div class="note" style="margin:0">Copies the ground (grass, sand, snow and water) around a point of the server map. The area has the same size as your plan, and the lowest dry ground becomes layer 0.</div>
+  <label class="fld">Server link<input type="text" id="tUrl" value="http://eco.wlg-berlin.eu:3001" spellcheck="false"></label>
+  <details id="tFiles"><summary>Link blocked? Choose the map files instead</summary>
+    <ol class="steps">
+      <li>Open your server link in a browser, for example <b>http://eco.wlg-berlin.eu:3001</b>.</li>
+      <li>Add <b>/Layers/HeightMapLatest.gif</b> to the end of the link, press Enter, right-click the picture and choose <b>Save image as</b>.</li>
+      <li>Do the same with <b>/Layers/TerrainLatest.gif</b>. It is optional, but without it everything becomes grass.</li>
+      <li>Choose the two saved files below. When a height map file is chosen, the link above is not used.</li>
+    </ol>
+    <label class="fld">Height map (HeightMapLatest.gif)<input type="file" id="tFile" accept="image/*"></label>
+    <label class="fld">Terrain colours (TerrainLatest.gif), optional: needed for sand and snow<input type="file" id="tFile2" accept="image/*"></label>
+  </details>
+  <div class="tgrid">
+    <label class="fld">Centre X<input type="number" id="tX" value="800"></label>
+    <label class="fld">Centre Z<input type="number" id="tZ" value="800"></label>
+    <label class="fld">Sea level<input type="number" id="tSea" value="60" min="0" max="255"></label>
+    <label class="fld">Ground thickness, 1 to 3 blocks<input type="number" id="tThick" value="3" min="1" max="3"></label>
+  </div>
   <canvas id="tPrev" width="32" height="32" aria-label="Preview of the terrain area"></canvas>
   <div class="note" id="tStatus" role="status" style="margin:0"></div>
   <div class="row"><button id="tPreview">Preview</button><button id="tImport">Import</button><span class="sp"></span><button id="tClose">Close</button></div>
