@@ -16,13 +16,21 @@ export function initTutorial(api) {
   let idx = -1, saved = null, savedPanels = null, startRot = 0, off = [];
   const count = () => { const g = api.getState().grid; let n = 0; const mats = new Set(); for (let i = 0; i < g.length; i++) if (g[i]) { n++; if (!(g[i] & 0x8000)) mats.add(g[i] & 255); } return { n, mats: mats.size }; };
 
+  const openMenu = () => { if ($('#mainMenu').hidden) $('#bMenu').click(); };
+  const closeMenu = () => { if (!$('#mainMenu').hidden) $('#bMenu').click(); };
+
   /* each step: phase (0-2), title, text, target selector, optional prep(), wait = { event, test } (else a Next button) */
   const STEPS = [
     { ph: 0, title: 'Welcome to Eco Planner', text: 'Plan a block build and get the material list for it. This short tour has three parts: the menus, the tools, and a tiny house to build. It uses a practice build, so your own project is safe. You can leave at any time.', target: null },
-    { ph: 0, title: 'The top bar', text: 'Name your project, choose the build area size, and Save, Open, Export or Share it here. The ? Help button lists every control.', target: 'header' },
+    { ph: 0, title: 'The top bar', text: 'Name your project and choose the build area size here. The Lists button shows or hides the shopping list, and the Menu button holds everything else.', target: 'header' },
+    { ph: 0, title: 'The Menu', text: 'Click Menu (the burger button) to open it. It lists New, Save, Save as, Open, Insert build, Share code, Import terrain and Help. The next steps show the main ones.', target: '#mainMenu', prep: openMenu },
+    { ph: 0, title: 'Save and open', text: 'Save keeps your project in the saves folder (Ctrl+S). Save as exports it as a file, and Open loads a saved file. Share code gives you a short code to send to someone else.', target: '#mainMenu', prep: openMenu },
+    { ph: 0, title: 'Insert build', text: 'Insert build adds the blocks of another saved file into this project. Pick the file, then click in the 3D area to place it. Terrain in that file is left out.', target: '#bAddBuild', prep: openMenu },
+    { ph: 0, title: 'Import terrain', text: 'Import terrain copies the ground (grass, sand, snow and water) from an Eco server map into your plan. In the Layer panel you can hide the terrain or remove it again.', target: '#bTerrain', prep: openMenu },
+    { ph: 0, title: 'Help', text: 'Help lists every control and key, and lets you run this tour again.', target: '#bHelp', prep: openMenu },
     { ph: 0, title: 'Build area size', text: 'Pick a preset size, or choose Custom and type your own width, height and depth. Resize applies it.', target: '#preset' },
     { ph: 0, title: 'Tools', text: 'Place and erase blocks, pick a block to copy it, and select areas. The number in front of each tool is its key (while the 3D area has focus).', target: '#tools' },
-    { ph: 0, title: 'Layers', text: 'Layers are the height levels of your build. Move the layer up and down here, or with the Page Up and Page Down keys, and hide layers above or below to see inside. You can build on any layer you like.', target: '#layer' },
+    { ph: 0, title: 'Layers', text: 'Layers are the height levels of your build. Move the layer up and down here, or with the Page Up and Page Down keys, and hide layers above or below to see inside. Tick Underground layers to build below ground level, and use Hide terrain or Remove terrain for imported ground. You can build on any layer you like.', target: '#layer' },
     { ph: 0, title: 'Shapes and blocks', text: 'Choose a shape (cube, stairs, roof...) and a material. Rotate turns the shape, or press R.', target: '#shapes' },
     { ph: 0, title: 'Shopping list', text: 'As you build, the right panel totals the blocks, raw resources and items to craft. This is what you take into the game.', target: '#right' },
     { ph: 0, title: 'The 3D area', text: 'Right-drag to orbit, middle-drag to pan, scroll to zoom, W A S D to move and F to focus. Click the area to give it keyboard focus.', target: '#cv', next: 'Start the tools part' },
@@ -48,7 +56,7 @@ export function initTutorial(api) {
     { ph: 2, title: 'Build a tiny house', text: 'Now try it yourself. Build a small hut with a floor, four walls and a roof. Use at least two materials and about 30 blocks. Use any tools from the left. The progress line below fills in as you go.', target: null, prep: () => { api.toggleFigPanel(false); api.toggleItemPanel(false); api.setSel(null); api.setTool('place'); }, goal: true, free: ['#cv', '#left'], pos: 'top', wait: { event: 'edit', test: (d, c) => c.n >= 30 && c.mats >= 2 }, hint: 'Build the house' },
     { ph: 2, title: 'Read your shopping list', text: 'The right panel now totals everything your house needs: blocks, raw resources and the items to craft.', target: '#right', ensureRight: true },
     { ph: 2, title: 'Copy the list', text: 'Press Copy as text under Shopping list to copy it, ready to paste anywhere.', target: '#bCopyShop', wait: { event: 'copied' }, hint: 'Copy the list' },
-    { ph: 2, title: 'You are ready', text: 'That is everything. Finish to go back to your own project. You can run this tour again from the ? Help button.', target: null, next: 'Back to my project' }
+    { ph: 2, title: 'You are ready', text: 'That is everything. Finish to go back to your own project. You can run this tour again from the Menu, under Help.', target: null, next: 'Back to my project' }
   ];
 
   /* ---------- start / finish ---------- */
@@ -77,7 +85,7 @@ export function initTutorial(api) {
     window.__ecoTour = false;
     const app = $('#app'); const now = [!app.classList.contains('hideL'), !app.classList.contains('hideR')];
     if (savedPanels) { if (now[0] !== savedPanels[0]) $('#tgL').click(); if (now[1] !== savedPanels[1]) $('#tgR').click(); }
-    ($('#bHelp') || document.body).focus();
+    closeMenu(); ($('#bMenu') || document.body).focus();
   }
   const onKey = e => {
     if (e.key === 'Escape' && el.card.contains(document.activeElement)) { e.preventDefault(); e.stopPropagation(); finish(); }
@@ -88,6 +96,7 @@ export function initTutorial(api) {
     off.forEach(f => f()); off = [];
     idx = Math.max(0, Math.min(STEPS.length - 1, i));
     const s = STEPS[idx];
+    if (!s.prep || s.prep !== openMenu) closeMenu();   // the menu stays open only on the steps that show it
     if (s.ensureRight && $('#app').classList.contains('hideR')) $('#tgR').click();
     if (s.prep) s.prep();
     el.title.textContent = s.title; el.text.textContent = s.text;
