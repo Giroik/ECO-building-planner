@@ -110,7 +110,7 @@ let data = (() => {
 let mats = data.blocks;
 let size = { x: 32, y: 32, z: 32 };
 let grid = new Uint16Array(size.x * size.y * size.z); // low 8 bits material, bits 8-11 shape, bits 12-13 rotation
-let cur = 1, curShape = 0, curRot = 0, tool = 'place', layer = 0, depth = 0, showUnder = false, slice = false, sliceLow = false, lastE = null, lastCell = null, lineStart = null, shiftDown = false, altDown = false;
+let cur = 1, curShape = 0, curRot = 0, tool = 'place', layer = 0, depth = 0, showUnder = false, slice = false, sliceLow = false, hideTerr = false, lastE = null, lastCell = null, lineStart = null, shiftDown = false, altDown = false;
 // Remembered terrain: the terrain material (1-based) that belongs in each cell. A building block can sit in a terrain cell; when it leaves,
 // the cell gets its terrain back. Erasing a terrain block itself (digging) forgets it.
 let tmpl = new Uint8Array(grid.length);
@@ -348,9 +348,9 @@ function rebuild() {
   counts = new Array(mats.length + 1).fill(0);
   objCounts = new Array(16).fill(0);
   shapeCounts = Array.from({ length: mats.length + 1 }, () => new Array(16).fill(0));
-  const occ = j => { const w = grid[j]; return w > 0 && (w & 0x0F00) === 0 && !tr[w & 255]; };
+  const occ = j => { const w = grid[j]; return w > 0 && (w & 0x0F00) === 0 && !tr[w & 255] && !(hideTerr && isTerrain(w)); };
   for (let y = low; y <= cut; y++) for (let z = 0; z < Z; z++) for (let x = 0; x < X; x++) {
-    const i = y * XZ + z * X + x, v = grid[i]; if (!v) continue;
+    const i = y * XZ + z * X + x, v = grid[i]; if (!v || (hideTerr && isTerrain(v))) continue;
     if (isObj(v)) { if (!(v & 0x4000)) objCells.push(i); continue; }   // items are drawn from their lower half
     if ((v & 0x0F00) || x === 0 || x === X - 1 || z === 0 || z === Z - 1 || y === cut || y === low ||
         !occ(i - 1) || !occ(i + 1) || !occ(i - X) || !occ(i + X) || !occ(i + XZ) || (y > 0 && !occ(i - XZ))) {
@@ -422,7 +422,7 @@ function pick(e) {
     const tD = da.map(v => v !== 0 ? Math.abs(1 / v) : Infinity);
     let last = ea, lastSign = es, tCur = tmin;
     for (let n = 0; n < X + Y + Z + 4; n++) {
-      if (c[1] <= cut && c[1] >= low && grid[idx(c[0], c[1], c[2])]) {
+      if (c[1] <= cut && c[1] >= low && grid[idx(c[0], c[1], c[2])] && !(hideTerr && isTerrain(grid[idx(c[0], c[1], c[2])]))) {
         hit = c.slice(); tVox = tCur;
         normal = [0, 0, 0]; if (last >= 0) normal[last] = lastSign; else normal[1] = 1;
         break;
@@ -1095,6 +1095,14 @@ function setUnder(on, d) {
   showUnder = on; syncSizeInputs(); buildFrame(); setLayer(on ? 0 : layer); focusCam();   // ticking the box jumps to the lowest layer
   dirty = true; emit('under');
 }
+$('#hideTerr').onchange = e => { hideTerr = e.target.checked; dirty = true; needsRender = true; };
+$('#bDelTerr').onclick = () => {
+  let n = 0; for (let i = 0; i < grid.length; i++) if (isTerrain(grid[i])) n++;
+  if (!n && !tmpl.some(v => v)) return toast('There is no terrain in this project', true);
+  if (!confirm(`Remove all terrain (${n} blocks)? Your own blocks stay. Terrain hidden under buildings is removed too.`)) return;
+  const batch = []; for (let i = 0; i < grid.length; i++) if (isTerrain(grid[i])) setCell(i, 0, batch);
+  commit(batch); tmpl.fill(0); dirty = true; needsRender = true; toast(`Removed ${n} terrain blocks`);
+};
 $('#under').onchange = e => { const on = e.target.checked; setUnder(on, on && depth ? depth : +$('#depth').value); };
 $('#depth').onchange = e => { if (showUnder) setUnder(true, +e.target.value); };
 $('#preset').onchange = e => { const p = PRESETS[e.target.value]; if (p) resizeGrid(...p); else syncSizeInputs(); };
@@ -1171,6 +1179,39 @@ function deserialize(o) {
   syncSizeInputs(); buildFrame(); setLayer(0); focusCam(); dirty = true;   // a loaded build starts on its lowest layer
   if (missing) toast(`${missing} blocks used block types missing from your data and were dropped`, true);
 }
+// "Insert build": reads another saved build and puts its blocks (not its terrain) on the clipboard, trimmed to their bounding box, then starts pasting.
+function fileToClip(o) {
+  if (!o || o.format !== 'eco-planner' || !Array.isArray(o.size) || !Array.isArray(o.rle)) throw new Error('Not an Eco Planner file');
+  const [X, Y, Z] = o.size; if (X * Y * Z > MAX_CELLS || X < 1 || Y < 1 || Z < 1) throw new Error('Invalid size');
+  const map = (o.palette || []).map(id => mats.findIndex(m => m.id === id) + 1), src = new Uint16Array(X * Y * Z);
+  let p = 0, missing = 0, skippedTerrain = 0;
+  for (let k = 0; k < o.rle.length; k += 2) {
+    const v = o.rle[k], r = o.rle[k + 1], mm = v & 255, nv = isObj(v) ? v : mm && map[mm - 1] ? (map[mm - 1] | (v & 0xFF00)) : 0;
+    if (v && !nv) missing += r;
+    if (nv && isTerrain(nv)) skippedTerrain += r; else if (nv) src.fill(nv, p, Math.min(p + r, src.length));
+    p += r;
+  }
+  const lo = [X, Y, Z], hi = [-1, -1, -1];
+  for (let y = 0; y < Y; y++) for (let z = 0; z < Z; z++) for (let x = 0; x < X; x++) if (src[(y * Z + z) * X + x]) {
+    if (x < lo[0]) lo[0] = x; if (y < lo[1]) lo[1] = y; if (z < lo[2]) lo[2] = z; if (x > hi[0]) hi[0] = x; if (y > hi[1]) hi[1] = y; if (z > hi[2]) hi[2] = z;
+  }
+  if (hi[0] < 0) throw new Error('That file has no blocks to insert');
+  const w = hi[0] - lo[0] + 1, h = hi[1] - lo[1] + 1, d = hi[2] - lo[2] + 1, cells = new Uint16Array(w * h * d);
+  for (let y = 0; y < h; y++) for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) cells[(y * d + z) * w + x] = src[((lo[1] + y) * Z + lo[2] + z) * X + lo[0] + x];
+  return { clip: { w, h, d, cells }, missing, skippedTerrain, name: o.name };
+}
+$('#bAddBuild').onclick = () => $('#fileAdd').click();
+$('#fileAdd').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const r = fileToClip(JSON.parse(await f.text()));
+    if (r.clip.w > size.x || r.clip.h > size.y - lowF() || r.clip.d > size.z) toast(`That build is ${r.clip.w}×${r.clip.h}×${r.clip.d}: bigger than this plan, parts that stick out will be cut off`, true);
+    clip = r.clip; updateSelUI(); startPaste();
+    if (!r.missing) toast(`Inserting ${r.name || f.name}: click to place it, Esc to finish`);
+    else toast(`${r.missing} blocks used block types missing from your data and were left out`, true);
+  } catch (err) { toast(err.message, true); }
+  e.target.value = '';
+};
 let saveT = 0;
 function scheduleSave() { if (window.__ecoTour) return; clearTimeout(saveT); saveT = setTimeout(() => { try { store.set('ecoplanner.autosave', JSON.stringify(serialize())); } catch {} }, 600); }
 $('#pname').oninput = scheduleSave;
@@ -1249,6 +1290,13 @@ $('#bSaves').onclick = async () => {
 };
 addEventListener('mousedown', e => { if (!e.target.closest('#savesMenu, #bSaves')) hideSaves(); });
 addEventListener('keydown', e => { if (e.key === 'Escape') { const had = savesMenu.contains(document.activeElement); hideSaves(); if (had) $('#bSaves').focus(); } });
+// Burger menu in the header: lists the file / import / help actions. Closes on outside click, Esc or after choosing an item.
+const mainMenu = $('#mainMenu'), bMenu = $('#bMenu');
+const setMenu = on => { mainMenu.hidden = !on; bMenu.setAttribute('aria-expanded', String(on)); };
+bMenu.onclick = () => { const on = mainMenu.hidden; setMenu(on); if (on) mainMenu.querySelector('button').focus(); };
+mainMenu.addEventListener('click', e => { if (e.target.closest('button')) setMenu(false); });
+addEventListener('mousedown', e => { if (!e.target.closest('#menuWrap')) setMenu(false); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && !mainMenu.hidden) { setMenu(false); bMenu.focus(); } });
 $('#bImport').onclick = async () => {
   if (!window.showOpenFilePicker) return $('#file').click();
   try {
