@@ -11,7 +11,7 @@ import { initTutorial } from './tutorial.js';   // real Eco block meshes, genera
    further; anything else counts as a raw resource.
 ---------------------------------------------------------------- */
 const DEFAULT_DATA = {
-  dataVersion: 'recipes: wiki.play.eco 2026-12-13; shapes: ecogame.carbonitex.dev (Eco 14.3) + Window (all materials) + Doors',
+  dataVersion: 'recipes: wiki.play.eco 2026-12-13; shapes: ecogame.carbonitex.dev (Eco 14.3) + Window (all materials) + Doors + Terrain (grass, water, sand, snow)',
   // block.shapes = shape ids allowed for that material (omit = all). Lists marked 'and N more' on the source site were truncated, so a few may be incomplete.
   // Items consumed per placed block of each shape (1 = one block item per placed shape; UNVERIFIED assumption, edit if the game differs).
   shapeCost: { slab: 1, slabtop: 1, stair: 1, ramp: 1, corner: 1, inner: 1, pillar: 1, wall: 1 },
@@ -81,7 +81,12 @@ const DEFAULT_DATA = {
     { id: 'asphalt',      name: 'Asphalt Concrete',    cat: 'Concrete', color: '#3a3d42', item: 'Asphalt Concrete', shapes: ['cube'] },
     { id: 'glass',        name: 'Glass',               cat: 'Glass',    color: '#9fd8e6', alpha: 0.45, item: 'Glass', shapes: ['cube', 'slab', 'slabtop', 'wall', 'window'] },
     { id: 'corrugated',   name: 'Corrugated Steel',    cat: 'Metal',    color: '#7e8a94', item: 'Corrugated Steel', shapes: ['cube', 'slab', 'slabtop', 'stair', 'ramp', 'corner', 'inner', 'pillar', 'window'] },
-    { id: 'dirt',         name: 'Dirt (terrain)',      cat: 'Terrain',  color: '#6b4a2f', recipe: { 'Dirt': 1 }, shapes: ['cube'] }
+    { id: 'dirt',         name: 'Dirt (terrain)',      cat: 'Terrain',  color: '#6b4a2f', recipe: { 'Dirt': 1 }, shapes: ['cube'] },
+    // Terrain materials from the server import: free (never in the shopping list) and replaced by any block you place on them
+    { id: 'grass',       name: 'Grass',               cat: 'Terrain',  color: '#69ae29', free: true, shapes: ['cube'] },
+    { id: 'water',       name: 'Water',               cat: 'Terrain',  color: '#2f6fc0', alpha: 0.55, free: true, shapes: ['cube'] },
+    { id: 'sand',        name: 'Sand',                cat: 'Terrain',  color: '#e3cf86', free: true, shapes: ['cube'] },
+    { id: 'snow',        name: 'Snow',                cat: 'Terrain',  color: '#f2f5f7', free: true, shapes: ['cube'] }
   ]
 };
 const PRESETS = { medium: [32, 32, 32], large: [64, 48, 64], huge: [128, 64, 128] };
@@ -105,7 +110,10 @@ let data = (() => {
 let mats = data.blocks;
 let size = { x: 32, y: 32, z: 32 };
 let grid = new Uint16Array(size.x * size.y * size.z); // low 8 bits material, bits 8-11 shape, bits 12-13 rotation
-let cur = 1, curShape = 0, curRot = 0, tool = 'place', layer = 0, slice = false, sliceLow = false, lastE = null, lastCell = null, lineStart = null, shiftDown = false, altDown = false;
+let cur = 1, curShape = 0, curRot = 0, tool = 'place', layer = 0, depth = 0, showUnder = false, slice = false, sliceLow = false, hideTerr = false, lastE = null, lastCell = null, lineStart = null, shiftDown = false, altDown = false;
+// Remembered terrain: the terrain material (1-based) that belongs in each cell. A building block can sit in a terrain cell; when it leaves,
+// the cell gets its terrain back. Erasing a terrain block itself (digging) forgets it.
+let tmpl = new Uint8Array(grid.length);
 let undoS = [], redoS = [];
 let dirty = true, needsRender = true;
 let counts = [], shapeCounts = [], objCounts = new Array(16).fill(0);
@@ -113,7 +121,8 @@ let boxEnd = null;   // current opposite corner of the box being drawn (follows 
 let hover = null, boxA = null, boxB = null, stroke = null;   // boxB: 2nd corner of the 3-click box select
 
 const idx = (x, y, z) => (y * size.z + z) * size.x + x;
-const inB = (x, y, z) => x >= 0 && y >= 0 && z >= 0 && x < size.x && y < size.y && z < size.z;
+const lowF = () => showUnder ? 0 : depth;   // lowest visible/editable row: underground rows (below ground level) exist in the grid only when depth > 0
+const inB = (x, y, z) => x >= 0 && y >= lowF() && z >= 0 && x < size.x && y < size.y && z < size.z;
 
 /* ------------------------------ three ------------------------------ */
 const cv = $('#cv');
@@ -127,6 +136,7 @@ controls.mouseButtons = { LEFT: -1, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.
 controls.maxPolarAngle = Math.PI * 0.62;
 controls.addEventListener('change', () => needsRender = true);
 cv.addEventListener('contextmenu', e => e.preventDefault());
+const world = new THREE.Group(); scene.add(world);   // everything in the build; shifted down by the underground depth so ground level stays at world y = 0
 scene.add(new THREE.AmbientLight(0xffffff, 0.75));
 const sun = new THREE.DirectionalLight(0xffffff, 1.1); sun.position.set(0.6, 1, 0.4); scene.add(sun);
 const sun2 = new THREE.DirectionalLight(0xffffff, 0.35); sun2.position.set(-0.7, 0.3, -0.5); scene.add(sun2);
@@ -159,6 +169,8 @@ const isObj = v => (v & 0x8000) !== 0;
 const objVal = (k, part, rot) => 0x8000 | (part ? 0x4000 : 0) | (rot << 12) | (k << 8);   // k = 1-based index into OBJECTS
 const ARROWS = ['↑', '←', '↓', '→'];   // rotation 0..3 -> direction of "uphill" / wall side, seen from above (up = -Z)
 const mk = (m, s, r) => m | (s << 8) | (r << 12);
+const isTerrain = v => v > 0 && !isObj(v) && !!(mats[(v & 255) - 1] && mats[(v & 255) - 1].free);   // blocks from a terrain import; building blocks may replace them
+const openCell = i => !grid[i] || isTerrain(grid[i]);
 const boxF = (x0, y0, z0, x1, y1, z1) => [
   [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]],
   [[x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [x0, y0, z1]], [[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]],
@@ -273,40 +285,43 @@ function makeThreeMats() {
     return new THREE.MeshLambertMaterial({ color: m.color, map: tex, transparent: tr, opacity: tr ? m.alpha : 1, depthWrite: !tr });
   })];
 }
-const blocksGroup = new THREE.Group(); scene.add(blocksGroup);
-const frame = new THREE.Group(); scene.add(frame);
+const blocksGroup = new THREE.Group(); world.add(blocksGroup);
+const frame = new THREE.Group(); world.add(frame);
 let layerGrid = null, ground = null;
 
 function buildFrame() {
   frame.clear();
   const { x: X, y: Y, z: Z } = size;
+  const lf = lowF();
   ground = new THREE.Mesh(new THREE.PlaneGeometry(X, Z), new THREE.MeshBasicMaterial({ color: 0x242a31 }));
-  ground.rotation.x = -Math.PI / 2; ground.position.set(X / 2, -0.02, Z / 2); frame.add(ground);
+  ground.rotation.x = -Math.PI / 2; ground.position.set(X / 2, lf - 0.02, Z / 2); frame.add(ground);
+  const gz = new THREE.Mesh(new THREE.PlaneGeometry(X, Z), new THREE.MeshBasicMaterial({ color: 0xb4f0ae, transparent: true, opacity: 0.05, depthWrite: false, side: THREE.DoubleSide }));   // soft green, see-through ground level (height 0)
+  gz.rotation.x = -Math.PI / 2; gz.position.set(X / 2, depth - 0.01, Z / 2); gz.renderOrder = 1; frame.add(gz);
   const pts = [];
   for (let i = 0; i <= X; i++) pts.push(i, 0, 0, i, 0, Z);
   for (let i = 0; i <= Z; i++) pts.push(0, 0, i, X, 0, i);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
   layerGrid = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x4a5663, transparent: true, opacity: 0.55 }));
   frame.add(layerGrid);
-  const e = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(X, Y, Z)), new THREE.LineBasicMaterial({ color: 0x3a444f }));
-  e.position.set(X / 2, Y / 2, Z / 2); frame.add(e);
+  const e = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(X, Y - lf, Z)), new THREE.LineBasicMaterial({ color: 0x3a444f }));
+  e.position.set(X / 2, lf + (Y - lf) / 2, Z / 2); frame.add(e);
   layerGrid.position.y = layer + 0.001;
 }
 
 const ghost = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false }));
 const ghostEdge = new THREE.LineSegments(new THREE.EdgesGeometry(boxGeo), new THREE.LineBasicMaterial({ color: 0xffffff }));
-ghost.add(ghostEdge); ghost.visible = false; scene.add(ghost);
+ghost.add(ghostEdge); ghost.visible = false; world.add(ghost);
 const boxPrev = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({ color: 0x7fd17a, transparent: true, opacity: 0.25, depthWrite: false }));
 boxPrev.add(new THREE.LineSegments(new THREE.EdgesGeometry(boxGeo), new THREE.LineBasicMaterial({ color: 0x7fd17a })));
-boxPrev.visible = false; scene.add(boxPrev);
+boxPrev.visible = false; world.add(boxPrev);
 // Shift+click straight-line preview
 const LINE_MAX = 600;
 const linePrev = new THREE.InstancedMesh(boxGeo, new THREE.MeshBasicMaterial({ color: 0x7fd17a, transparent: true, opacity: 0.4, depthWrite: false }), LINE_MAX);
-linePrev.frustumCulled = false; linePrev.count = 0; linePrev.visible = false; scene.add(linePrev);
+linePrev.frustumCulled = false; linePrev.count = 0; linePrev.visible = false; world.add(linePrev);
 // Lit-up start block of the Shift line (the block under the cursor when Shift is pressed)
 const startMark = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.55, depthWrite: false }));
 startMark.add(new THREE.LineSegments(new THREE.EdgesGeometry(boxGeo), new THREE.LineBasicMaterial({ color: 0xffd34d })));
-startMark.scale.setScalar(1.06); startMark.visible = false; scene.add(startMark);
+startMark.scale.setScalar(1.06); startMark.visible = false; world.add(startMark);
 
 function resize() {
   const r = $('#view').getBoundingClientRect();
@@ -316,7 +331,8 @@ function resize() {
 new ResizeObserver(resize).observe($('#view'));
 
 function focusCam() {
-  const { x: X, y: Y, z: Z } = size, m = Math.max(X, Z);
+  const { x: X, z: Z } = size, Y = size.y - depth, m = Math.max(X, Z);
+  world.position.y = -depth;
   controls.target.set(X / 2, Math.min(Y, 8) / 2, Z / 2);
   camera.position.set(X / 2 + m * 0.9, Math.max(Y * 0.5, m * 0.7), Z / 2 + m * 1.2);
   camera.far = m * 10; camera.updateProjectionMatrix(); controls.update(); needsRender = true;
@@ -326,15 +342,15 @@ function focusCam() {
 function rebuild() {
   dirty = false;
   const { x: X, y: Y, z: Z } = size, XZ = X * Z;
-  const cut = slice ? Math.min(layer, Y - 1) : Y - 1, low = sliceLow ? Math.min(layer, Y - 1) : 0;
+  const cut = slice ? Math.min(layer, Y - 1) : Y - 1, low = Math.max(lowF(), sliceLow ? Math.min(layer, Y - 1) : 0);
   const tr = [false, ...mats.map(m => m.alpha != null && m.alpha < 1)];
   const lists = new Map(), objCells = [];
   counts = new Array(mats.length + 1).fill(0);
   objCounts = new Array(16).fill(0);
   shapeCounts = Array.from({ length: mats.length + 1 }, () => new Array(16).fill(0));
-  const occ = j => { const w = grid[j]; return w > 0 && (w & 0x0F00) === 0 && !tr[w & 255]; };
+  const occ = j => { const w = grid[j]; return w > 0 && (w & 0x0F00) === 0 && !tr[w & 255] && !(hideTerr && isTerrain(w)); };
   for (let y = low; y <= cut; y++) for (let z = 0; z < Z; z++) for (let x = 0; x < X; x++) {
-    const i = y * XZ + z * X + x, v = grid[i]; if (!v) continue;
+    const i = y * XZ + z * X + x, v = grid[i]; if (!v || (hideTerr && isTerrain(v))) continue;
     if (isObj(v)) { if (!(v & 0x4000)) objCells.push(i); continue; }   // items are drawn from their lower half
     if ((v & 0x0F00) || x === 0 || x === X - 1 || z === 0 || z === Z - 1 || y === cut || y === low ||
         !occ(i - 1) || !occ(i + 1) || !occ(i - X) || !occ(i + X) || !occ(i + XZ) || (y > 0 && !occ(i - XZ))) {
@@ -386,34 +402,34 @@ const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function pick(e) {
   const r = cv.getBoundingClientRect();
   ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-  ray.setFromCamera(ndc, camera);
-  const { x: X, y: Y, z: Z } = size, cut = slice ? Math.min(layer, Y - 1) : Y - 1, low = sliceLow ? Math.min(layer, Y - 1) : 0;
+  ray.setFromCamera(ndc, camera); ray.ray.origin.y += depth;
+  const { x: X, y: Y, z: Z } = size, cut = slice ? Math.min(layer, Y - 1) : Y - 1, low = Math.max(lowF(), sliceLow ? Math.min(layer, Y - 1) : 0);
   const o = ray.ray.origin, d = ray.ray.direction;
-  const oa = [o.x, o.y, o.z], da = [d.x, d.y, d.z], hi = [X, Y, Z];
+  const oa = [o.x, o.y, o.z], da = [d.x, d.y, d.z], hi = [X, Y, Z], lo0 = [0, lowF(), 0];
   let tmin = 0, tmax = Infinity, ea = -1, es = 0, ok = true;
   for (let k = 0; k < 3; k++) {
-    if (Math.abs(da[k]) < 1e-9) { if (oa[k] < 0 || oa[k] > hi[k]) ok = false; continue; }
-    let t1 = (0 - oa[k]) / da[k], t2 = (hi[k] - oa[k]) / da[k]; if (t1 > t2) [t1, t2] = [t2, t1];
+    if (Math.abs(da[k]) < 1e-9) { if (oa[k] < lo0[k] || oa[k] > hi[k]) ok = false; continue; }
+    let t1 = (lo0[k] - oa[k]) / da[k], t2 = (hi[k] - oa[k]) / da[k]; if (t1 > t2) [t1, t2] = [t2, t1];
     if (t1 > tmin) { tmin = t1; ea = k; es = da[k] > 0 ? -1 : 1; }
     tmax = Math.min(tmax, t2);
   }
   let hit = null, tVox = Infinity, normal = null;
   if (ok && tmin <= tmax) {
     const p = [0, 1, 2].map(k => oa[k] + da[k] * (tmin + 1e-6));
-    const c = p.map((v, k) => Math.min(hi[k] - 1, Math.max(0, Math.floor(v))));
+    const c = p.map((v, k) => Math.min(hi[k] - 1, Math.max(lo0[k], Math.floor(v))));
     const step = da.map(v => v > 0 ? 1 : v < 0 ? -1 : 0);
     const tM = [0, 1, 2].map(k => step[k] > 0 ? (c[k] + 1 - p[k]) / da[k] : step[k] < 0 ? (p[k] - c[k]) / -da[k] : Infinity);
     const tD = da.map(v => v !== 0 ? Math.abs(1 / v) : Infinity);
     let last = ea, lastSign = es, tCur = tmin;
     for (let n = 0; n < X + Y + Z + 4; n++) {
-      if (c[1] <= cut && c[1] >= low && grid[idx(c[0], c[1], c[2])]) {
+      if (c[1] <= cut && c[1] >= low && grid[idx(c[0], c[1], c[2])] && !(hideTerr && isTerrain(grid[idx(c[0], c[1], c[2])]))) {
         hit = c.slice(); tVox = tCur;
         normal = [0, 0, 0]; if (last >= 0) normal[last] = lastSign; else normal[1] = 1;
         break;
       }
       let k = tM[0] < tM[1] ? (tM[0] < tM[2] ? 0 : 2) : (tM[1] < tM[2] ? 1 : 2);
       tCur = tmin + tM[k]; c[k] += step[k]; tM[k] += tD[k]; last = k; lastSign = -step[k];
-      if (c[0] < 0 || c[1] < 0 || c[2] < 0 || c[0] >= X || c[1] >= Y || c[2] >= Z) break;
+      if (c[0] < 0 || c[1] < lo0[1] || c[2] < 0 || c[0] >= X || c[1] >= Y || c[2] >= Z) break;
     }
   }
   let place = null;
@@ -428,19 +444,27 @@ function pick(e) {
       if (inB(px, layer, pz)) { place = [px, layer, pz]; if (tp < tVox) { /* plane in front of voxel */ } }
     }
   }
-  return { hit, place };
+  let paint = null;   // Paint tool: the cell of the current layer under the cursor, whatever is in front of it
+  if (d.y < -1e-9 && o.y > layer) { const tp = (layer - o.y) / d.y, px = Math.floor(o.x + d.x * tp), pz = Math.floor(o.z + d.z * tp); if (inB(px, layer, pz)) paint = [px, layer, pz]; }
+  return { hit, place, paint };
 }
 
 /* ------------------------------ editing ------------------------------ */
-function setCell(i, v, batch) { const old = grid[i]; if (old === v) return; grid[i] = v; batch.push(i, old, v); dirty = true; }
+function setCell(i, v, batch) {
+  const old = grid[i];
+  if (v === 0) { if (isTerrain(old)) tmpl[i] = 0; else if (tmpl[i]) v = tmpl[i]; }   // digging forgets the terrain, a leaving building gives it back
+  else if (isTerrain(v)) tmpl[i] = v & 255;
+  else if (isTerrain(old)) tmpl[i] = old & 255;   // a building sinks into terrain: remember what was there
+  if (old === v) return; grid[i] = v; batch.push(i, old, v); dirty = true; }
 function commit(batch) { if (batch.length) { let added = 0, removed = 0; for (let k = 0; k < batch.length; k += 3) { if (!batch[k + 1] && batch[k + 2]) added++; else if (batch[k + 1] && !batch[k + 2]) removed++; } emit('edit', { added, removed }); undoS.push(batch); if (undoS.length > 200) undoS.shift(); redoS = []; } }
-function undo() { const b = undoS.pop(); if (!b) return; for (let k = b.length - 3; k >= 0; k -= 3) grid[b[k]] = b[k + 1]; redoS.push(b); dirty = true; if (b.selB) setSel(b.selB.lo, b.selB.hi, b.selB.mask); }
-function redo() { const b = redoS.pop(); if (!b) return; for (let k = 0; k < b.length; k += 3) grid[b[k]] = b[k + 2]; undoS.push(b); dirty = true; if (b.selA) setSel(b.selA.lo, b.selA.hi, b.selA.mask); }
+function undo() { const b = undoS.pop(); if (!b) return; for (let k = b.length - 3; k >= 0; k -= 3) { grid[b[k]] = b[k + 1]; if (isTerrain(b[k + 1])) tmpl[b[k]] = b[k + 1] & 255; } redoS.push(b); dirty = true; if (b.selB) setSel(b.selB.lo, b.selB.hi, b.selB.mask); }
+function redo() { const b = redoS.pop(); if (!b) return; for (let k = 0; k < b.length; k += 3) { grid[b[k]] = b[k + 2]; if (isTerrain(b[k + 2])) tmpl[b[k]] = b[k + 2] & 255; else if (!b[k + 2]) tmpl[b[k]] = 0; } undoS.push(b); dirty = true; if (b.selA) setSel(b.selA.lo, b.selA.hi, b.selA.mask); }
 const tagSel = (batch, before) => { batch.selB = before; batch.selA = sel; };   // moves remember the selection box, so undo/redo carry it along
 
 function applyHover(batch) {
   if (!hover) return;
-  if (tool === 'place' && hover.place) { const [x, y, z] = hover.place, i = idx(x, y, z); if (!grid[i]) { setCell(i, curVal(), batch); lastCell = hover.place.slice(); } }
+  if (tool === 'paint' && hover.paint) { const [x, y, z] = hover.paint, i = idx(x, y, z); if (openCell(i)) { setCell(i, curVal(), batch); lastCell = hover.paint.slice(); } }
+  else if (tool === 'place' && hover.place) { const [x, y, z] = hover.place, i = idx(x, y, z); if (openCell(i)) { setCell(i, curVal(), batch); lastCell = hover.place.slice(); } }
   else if (tool === 'erase' && hover.hit) {
     const hi = idx(...hover.hit), hv = grid[hi]; setCell(hi, 0, batch); lastCell = hover.hit.slice();
     if (isObj(hv)) { const oy = hover.hit[1] + (hv & 0x4000 ? -1 : 1); if (oy >= 0 && oy < size.y) { const oi = idx(hover.hit[0], oy, hover.hit[2]); if (isObj(grid[oi])) setCell(oi, 0, batch); } }   // the other half of a door
@@ -461,11 +485,11 @@ const curVal = () => mk(cur, curShape, SHAPES[curShape].dir ? curRot : 0);
 function heightAt(e, bx, bz, fallback) {
   const r = cv.getBoundingClientRect();
   ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-  ray.setFromCamera(ndc, camera);
+  ray.setFromCamera(ndc, camera); ray.ray.origin.y += depth;
   const o = ray.ray.origin, d = ray.ray.direction, den = 1 - d.y * d.y;
   if (den < 1e-4) return fallback;
   const w0 = [o.x - (bx + 0.5), o.y, o.z - (bz + 0.5)], d0 = d.x * w0[0] + d.y * w0[1] + d.z * w0[2];
-  return Math.min(size.y - 1, Math.max(0, Math.floor((w0[1] - d.y * d0) / den)));
+  return Math.min(size.y - 1, Math.max(lowF(), Math.floor((w0[1] - d.y * d0) / den)));
 }
 const box3 = () => tool === 'select' || tool === 'boxerase' || tool === 'figure';   // tools that use the 3-click box (corner, opposite corner, height)
 function boxTarget() { return tool === 'boxerase' || tool === 'select' ? (hover && (hover.hit || hover.place)) : (hover && hover.place); }
@@ -484,7 +508,7 @@ let curFig = 'ellipse', figFilled = true, figOrient = 'floor';
 const figOpts = () => ({ filled: figFilled, t: Math.max(1, Math.floor(+$('#figT').value) || 1), orient: figOrient, flip: $('#figFlip').checked });
 const FIG_MAX = 40000;
 const figPrev = new THREE.InstancedMesh(boxGeo, new THREE.MeshBasicMaterial({ color: 0x7fd17a, transparent: true, opacity: 0.4, depthWrite: false }), FIG_MAX);
-figPrev.frustumCulled = false; figPrev.count = 0; figPrev.visible = false; scene.add(figPrev);
+figPrev.frustumCulled = false; figPrev.count = 0; figPrev.visible = false; world.add(figPrev);
 // Cells of a figure inside the box lo..hi (inclusive). Cell centres are tested against shrunken shapes to make outlines.
 function figCells(kind, lo, hi, o) {
   const dim = [hi[0] - lo[0] + 1, hi[1] - lo[1] + 1, hi[2] - lo[2] + 1], c0 = [(lo[0] + hi[0] + 1) / 2, (lo[1] + hi[1] + 1) / 2, (lo[2] + hi[2] + 1) / 2];
@@ -524,7 +548,26 @@ function figBox(a, b) {
 }
 function doFigure(a, b) {
   const { lo, hi } = figBox(a, b), batch = [], v = curVal();
-  for (const c of figCells(curFig, lo, hi, figOpts())) if (inB(...c)) setCell(idx(...c), v, batch);
+  // Sloped shapes on a round or pointed figure each face the centre (uphill toward the middle), so every side looks outward-down.
+  const turn = ['sphere', 'dome', 'cone', 'pyramid'].includes(curFig) && ['stair', 'ramp', 'corner', 'inner'].includes(SHAPES[curShape].id);
+  const cx = (lo[0] + hi[0] + 1) / 2, cz = (lo[2] + hi[2] + 1) / 2;
+  const cells = figCells(curFig, lo, hi, figOpts()), has = new Set(cells.map(c => c.join()));
+  const cornerOn = turn && curFig === 'pyramid' && SHAPES[curShape].id === 'ramp' && allowed(cur, SHAPES.findIndex(q => q.id === 'corner'));
+  const CORNER_ROT = { '1,1': 0, '1,-1': 1, '-1,-1': 2, '-1,1': 3 };   // outward x,z signs -> corner rotation
+  for (const c of cells) if (inB(...c)) {
+    let val = v;
+    if (cornerOn) {   // roof edge cells that are open on two sides become roof corners
+      const sx = c[0] + 0.5 > cx ? 1 : -1, sz = c[2] + 0.5 > cz ? 1 : -1;
+      if (!has.has([c[0] + sx, c[1], c[2]].join()) && !has.has([c[0], c[1], c[2] + sz].join())) {
+        setCell(idx(...c), mk(cur, SHAPES.findIndex(q => q.id === 'corner'), CORNER_ROT[sx + ',' + sz]), batch); continue;
+      }
+    }
+    if (turn) {
+      const vx = cx - (c[0] + 0.5), vz = cz - (c[2] + 0.5);   // vector toward the centre
+      if (vx || vz) val = mk(cur, curShape, Math.abs(vx) > Math.abs(vz) ? (vx > 0 ? 3 : 1) : (vz > 0 ? 2 : 0));
+    }
+    setCell(idx(...c), val, batch);
+  }
   commit(batch);
 }
 function updateFigPreview() {
@@ -555,7 +598,7 @@ $('#figT').oninput = () => { if (lastE) updateHover(lastE); }; $('#figFlip').onc
 // Pick an item in the Items menu, then click where it goes. A door fills 2 cells (one above the other) and turns to run along the walls beside it.
 let curItem = 0, itemRot = 0, itemAuto = true;   // curItem: 1-based index into OBJECTS
 const itemGhost = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({ color: 0x7fd17a, transparent: true, opacity: 0.55, depthWrite: false }));
-itemGhost.visible = false; scene.add(itemGhost);
+itemGhost.visible = false; world.add(itemGhost);
 const solidAt = (x, y, z) => inB(x, y, z) && grid[idx(x, y, z)] !== 0 ? 1 : 0;
 function itemRotation(t) {
   if (!itemAuto) return itemRot;
@@ -594,8 +637,8 @@ document.querySelectorAll('#items [data-item]').forEach(b => b.onclick = () => {
 let sel = null, clip = null, pasting = false, pasteAt = null;
 const selBox = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.12, depthWrite: false }));
 selBox.add(new THREE.LineSegments(new THREE.EdgesGeometry(boxGeo), new THREE.LineBasicMaterial({ color: 0xffd34d })));
-selBox.visible = false; scene.add(selBox);
-const pasteGroup = new THREE.Group(); pasteGroup.visible = false; scene.add(pasteGroup);
+selBox.visible = false; world.add(selBox);
+const pasteGroup = new THREE.Group(); pasteGroup.visible = false; world.add(pasteGroup);
 const pasteBox = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({ color: 0x6cb4ff, transparent: true, opacity: 0.08, depthWrite: false }));
 pasteBox.add(new THREE.LineSegments(new THREE.EdgesGeometry(boxGeo), new THREE.LineBasicMaterial({ color: 0x6cb4ff })));
 pasteGroup.add(pasteBox);
@@ -610,7 +653,7 @@ function updateSelUI() {
   $('#bFlipX').disabled = $('#bFlipZ').disabled = $('#bRot90').disabled = !clip && !sel;
 }
 /* Move gizmo: X/Y/Z arrows on the selection; drag an arrow to move the selected blocks along that axis */
-const gizmo = new THREE.Group(); gizmo.visible = false; scene.add(gizmo);
+const gizmo = new THREE.Group(); gizmo.visible = false; world.add(gizmo);
 const GIZ_COL = [0xe53935, 0x43a047, 0x1e88e5];   // X red, Y green, Z blue
 const gizArrows = GIZ_COL.map((c, k) => {
   const m = new THREE.MeshBasicMaterial({ color: c, depthTest: false, transparent: true });
@@ -633,7 +676,7 @@ function updateGizmo() {
 function axisParam(e, k) {   // where along axis k (through the selection centre) the mouse ray comes closest
   const r = cv.getBoundingClientRect();
   ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-  ray.setFromCamera(ndc, camera);
+  ray.setFromCamera(ndc, camera); ray.ray.origin.y += depth;
   const o = ray.ray.origin, d = [ray.ray.direction.x, ray.ray.direction.y, ray.ray.direction.z], oa = [o.x, o.y, o.z];
   const w0 = [0, 1, 2].map(i => oa[i] - (sel.lo[i] + sel.hi[i] + 1) / 2), d0 = d[0] * w0[0] + d[1] * w0[1] + d[2] * w0[2], den = 1 - d[k] * d[k];
   return den < 1e-4 ? 0 : (w0[k] - d[k] * d0) / den;
@@ -650,7 +693,7 @@ function gizmoHit(e) {
 function dragMove(e) {
   const k = giz.k, X = size.x, Z = size.z, lim = [X, size.y, Z][k];
   const d = Math.round(axisParam(e, k) - giz.s0), lo = sel.lo[k], hi = sel.hi[k];
-  const nd = Math.max(-lo, Math.min(lim - 1 - hi, d));
+  const nd = Math.max((k === 1 ? lowF() : 0) - lo, Math.min(lim - 1 - hi, d));
   if (nd !== giz.d || !giz.orig) liveMove(nd);
   giz.d = nd; updateGizmo();
 }
@@ -662,7 +705,7 @@ function liveMove(d) {   // show the blocks at the dragged position right away; 
   }
   revertLive();
   const put = (i, v) => { if (!giz.orig.has(i)) giz.orig.set(i, grid[i]); grid[i] = v; };
-  for (let n = 0; n < giz.cells.length; n += 2) put(giz.cells[n], 0);
+  for (let n = 0; n < giz.cells.length; n += 2) put(giz.cells[n], isTerrain(giz.cells[n + 1]) ? 0 : tmpl[giz.cells[n]]);   // a house leaving terrain shows the ground again
   for (let n = 0; n < giz.cells.length; n += 2) put(giz.cells[n] + step, giz.cells[n + 1]);
   dirty = true;
 }
@@ -692,6 +735,7 @@ function setSel0(a, b, mask) {
 }
 // Select the whole structure of face-connected blocks that contains cell i
 function selectConnected(i0) {
+  if (isTerrain(grid[i0])) return toast('That is terrain, click a block of the structure', true);   // terrain never counts as part of a structure
   const X = size.x, Z = size.z, XZ = X * Z, seen = new Set([i0]), stack = [i0];
   let lo = [1e9, 1e9, 1e9], hi = [-1, -1, -1];
   while (stack.length) {
@@ -699,7 +743,7 @@ function selectConnected(i0) {
     lo = [Math.min(lo[0], x), Math.min(lo[1], y), Math.min(lo[2], z)]; hi = [Math.max(hi[0], x), Math.max(hi[1], y), Math.max(hi[2], z)];
     for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {   // faces, edges and corners all count as touching
       const nx = x + dx, ny = y + dy, nz = z + dz; if (!inB(nx, ny, nz)) continue;
-      const n = idx(nx, ny, nz); if (grid[n] && !seen.has(n)) { seen.add(n); stack.push(n); }
+      const n = idx(nx, ny, nz); if (grid[n] && !isTerrain(grid[n]) && !seen.has(n)) { seen.add(n); stack.push(n); }
     }
   }
   setSel(lo, hi, seen); toast(`Selected structure: ${seen.size} blocks`);
@@ -758,7 +802,7 @@ function flipInPlace(kind, rev) {   // roll the selection 90° like a die, conte
   const { lo, hi, mask } = sel, w = hi[0] - lo[0] + 1, h = hi[1] - lo[1] + 1, d = hi[2] - lo[2] + 1;
   const nd = kind === 'x' ? [h, w, d] : [w, d, h];
   if (nd[0] > size.x || nd[1] > size.y || nd[2] > size.z) return toast('Does not fit in the build area', true);
-  const rc = rollCentre(), nlo = [0, 1, 2].map(k => Math.max(0, Math.min([size.x, size.y, size.z][k] - nd[k], k === 1 ? lo[1] : Math.round((k === 0 ? rc.cx : rc.cz) - nd[k] / 2))));   // x/z stay centred, bottom stays put
+  const rc = rollCentre(), nlo = [0, 1, 2].map(k => Math.max(k === 1 ? lowF() : 0, Math.min([size.x, size.y, size.z][k] - nd[k], k === 1 ? lo[1] : Math.round((k === 0 ? rc.cx : rc.cz) - nd[k] / 2))));   // x/z stay centred, bottom stays put
   const moved = [];
   for (let y = 0; y < h; y++) for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) {
     const i = idx(lo[0] + x, lo[1] + y, lo[2] + z); if (!grid[i] || (mask && !mask.has(i))) continue;
@@ -830,11 +874,11 @@ function updateHover(e) {
   if (pasting) { ghost.visible = false; boxPrev.visible = false; linePrev.visible = false; showPaste(hover.place || null); return; }
   if (tool === 'item') { updateItemHover(); return; }
   const show = tool === 'erase' || tool === 'pick' || tool === 'boxerase' ? hover.hit : hover.place;
-  const t = (tool === 'boxfill' || tool === 'place' || tool === 'figure') ? hover.place : (tool === 'boxerase' || tool === 'select' ? (hover.hit || hover.place) : hover.hit);
+  const t = tool === 'paint' ? hover.paint : (tool === 'boxfill' || tool === 'place' || tool === 'figure') ? hover.place : (tool === 'boxerase' || tool === 'select' ? (hover.hit || hover.place) : hover.hit);
   if (t) {
     ghost.visible = true; ghost.position.set(t[0] + 0.5, t[1] + 0.5, t[2] + 0.5);
     const del = tool === 'erase' || tool === 'boxerase';
-    const sp = !del && (tool === 'place' || tool === 'boxfill' || tool === 'figure'), sIdx = sp ? curShape : 0;
+    const sp = !del && (tool === 'place' || tool === 'paint' || tool === 'boxfill' || tool === 'figure'), sIdx = sp ? curShape : 0;
     const gk = cur + ':' + sIdx;
     if (ghost.userData.s !== gk) { const G = geoFor(cur, sIdx); ghost.geometry = G.g; ghostEdge.geometry = G.e; ghost.userData.s = gk; }
     ghost.rotation.y = sp && SHAPES[sIdx].dir ? curRot * Math.PI / 2 : 0;
@@ -884,7 +928,7 @@ cv.addEventListener('pointerdown', e => {
     const t = lineTarget();
     if (t && lineStart) {
       const batch = [], cells = lineCells(lineStart, t, e.altKey);
-      for (const c of cells) { if (!inB(...c)) continue; const i = idx(...c); if (tool === 'place') { if (!grid[i]) setCell(i, curVal(), batch); } else setCell(i, 0, batch); }
+      for (const c of cells) { if (!inB(...c)) continue; const i = idx(...c); if (tool === 'place') { if (openCell(i)) setCell(i, curVal(), batch); } else setCell(i, 0, batch); }
       commit(batch); lastCell = cells[cells.length - 1]; lineStart = lastCell.slice(); // keep Shift held to chain the next line from here
       updateHover(e);
       return;
@@ -892,7 +936,7 @@ cv.addEventListener('pointerdown', e => {
     if (t) { lineStart = t.slice(); updateHover(e); return; } // Shift+click with no start yet: set it
   }
   if (tool === 'place') { const b = []; applyHover(b); commit(b); }   // one block per click, never a stroke
-  else if (tool === 'erase') { cv.setPointerCapture(e.pointerId); stroke = []; applyHover(stroke); }
+  else if (tool === 'erase' || tool === 'paint') { cv.setPointerCapture(e.pointerId); stroke = []; applyHover(stroke); }
   else if (tool === 'selectcon') { if (hover.hit) selectConnected(idx(...hover.hit)); else setSel(null); }
   else if (tool === 'pick') { if (hover.hit && !isObj(grid[idx(...hover.hit)])) { const v = grid[idx(...hover.hit)]; selectMat(v & 255); setShape((v >> 8) & 15, (v >> 12) & 3); setTool('place'); } }
   else if (tool === 'item') placeItem();
@@ -956,8 +1000,9 @@ $('#bRot').onclick = () => setShape(curShape, curRot + 1);
 function selectMat(v) { cur = v; if (!allowed(cur, curShape)) curShape = 0; refreshShapeUI(); document.querySelectorAll('#pal button').forEach(b => b.classList.toggle('on', +b.dataset.v === v)); emit('mat'); }
 
 function setLayer(l) {
-  layer = Math.max(0, Math.min(size.y - 1, l)); $('#layer').value = layer;
-  $('#layerTxt').textContent = `Layer ${layer} (height ${layer + 1} of ${size.y})`;
+  layer = Math.max(lowF(), Math.min(size.y - 1, l)); $('#layer').value = layer;
+  const rel = layer - depth;
+  $('#layerTxt').textContent = rel < 0 ? `Layer ${rel} (underground, ${-rel} below ground of ${depth})` : `Layer ${rel} (height ${rel + 1} of ${size.y - depth})`;
   if (layerGrid) layerGrid.position.y = layer + 0.001;
   dirty = true; emit('layer');
 }
@@ -989,7 +1034,7 @@ function moveCamera(dt) {
   if (_mv.lengthSq() === 0) return false;
   const speed = Math.max(6, camera.position.distanceTo(controls.target) * 0.9); // faster when zoomed out
   _mv.normalize().multiplyScalar(speed * dt);
-  _mv.y = Math.min(size.y, Math.max(0, controls.target.y + _mv.y)) - controls.target.y; // keep the orbit point between ground and build height
+  _mv.y = Math.min(size.y - depth, Math.max(-(showUnder ? depth : 0), controls.target.y + _mv.y)) - controls.target.y; // keep the orbit point between ground and build height
   camera.position.add(_mv); controls.target.add(_mv); controls.update();
   if (lastE) updateHover(lastE);
   needsRender = true; return true;
@@ -1013,28 +1058,53 @@ addEventListener('keydown', e => {
   else if (e.key.toLowerCase() === 'r' && !e.ctrlKey && (sel || pasting)) transformClip('rot');   // R rotates the selection / paste preview
   else if (e.key.toLowerCase() === 'r' && !e.ctrlKey) setShape(curShape, curRot + (e.shiftKey ? 3 : 1));
   else if (e.key.toLowerCase() === 't' && !e.ctrlKey) { let n = curShape; for (let k = 0; k < SHAPES.length; k++) { n = (n + (e.shiftKey ? SHAPES.length - 1 : 1)) % SHAPES.length; if (allowed(cur, n)) break; } setShape(n, curRot); }
-  else if ('123456'.includes(e.key) && e.key) setTool(['place', 'selectcon', 'erase', 'pick', 'boxerase', 'select'][+e.key - 1]);
+  else if ('1234567'.includes(e.key) && e.key) setTool(['place', 'selectcon', 'erase', 'pick', 'boxerase', 'paint', 'select'][+e.key - 1]);
 });
 
 /* size */
 function syncSizeInputs() {
-  $('#sx').value = size.x; $('#sy').value = size.y; $('#sz').value = size.z;
-  const m = Object.entries(PRESETS).find(([, v]) => v[0] === size.x && v[1] === size.y && v[2] === size.z);
+  const H = size.y - depth;
+  $('#sx').value = size.x; $('#sy').value = H; $('#sz').value = size.z;
+  const m = Object.entries(PRESETS).find(([, v]) => v[0] === size.x && v[1] === H && v[2] === size.z);
   $('#preset').value = m ? m[0] : 'custom';
-  $('#layer').max = size.y - 1;
+  $('#layer').min = lowF(); $('#layer').max = size.y - 1;
+  $('#under').checked = showUnder; $('#depthRow').style.display = showUnder ? '' : 'none'; if (depth) $('#depth').value = depth;
 }
-function resizeGrid(X, Y, Z, quiet) {
-  X = Math.max(1, Math.min(256, X | 0)); Y = Math.max(1, Math.min(256, Y | 0)); Z = Math.max(1, Math.min(256, Z | 0));
+function resizeGrid(X, H, Z, quiet, nd = depth) {   // H = build height above ground; nd = underground rows kept below it
+  X = Math.max(1, Math.min(256, X | 0)); H = Math.max(1, Math.min(256, H | 0)); Z = Math.max(1, Math.min(256, Z | 0));
+  const Y = H + nd, dy = nd - depth;
   if (X * Y * Z > MAX_CELLS) { toast(`Too big (${X * Y * Z} cells, max ${MAX_CELLS})`, true); return; }
-  const ng = new Uint16Array(X * Y * Z); let lost = 0;
+  const ng = new Uint16Array(X * Y * Z), nt = new Uint8Array(X * Y * Z); let lost = 0;
   for (let y = 0; y < size.y; y++) for (let z = 0; z < size.z; z++) for (let x = 0; x < size.x; x++) {
-    const v = grid[idx(x, y, z)]; if (!v) continue;
-    if (x < X && y < Y && z < Z) ng[(y * Z + z) * X + x] = v; else lost++;
+    const v = grid[idx(x, y, z)], tv = tmpl[idx(x, y, z)]; if (!v && !tv) continue;
+    const ty = y + dy;
+    if (x < X && ty >= 0 && ty < Y && z < Z) { ng[(ty * Z + z) * X + x] = v; nt[(ty * Z + z) * X + x] = tv; } else if (v) lost++;
   }
-  if (lost && !quiet && !confirm(`Shrinking removes ${lost} blocks. Continue?`)) { syncSizeInputs(); return; }
-  size = { x: X, y: Y, z: Z }; grid = ng; undoS = []; redoS = []; setSel(null); cancelPaste();
-  boxA = null; boxPrev.visible = false; syncSizeInputs(); buildFrame(); setLayer(Math.min(layer, Y - 1)); focusCam(); dirty = true;
+  if (lost && !quiet && !confirm(`Shrinking removes ${lost} blocks. Continue?`)) { syncSizeInputs(); return false; }
+  const wasLayer = layer - depth;
+  size = { x: X, y: Y, z: Z }; depth = nd; grid = ng; tmpl = nt; undoS = []; redoS = []; setSel(null); cancelPaste();
+  boxA = null; boxPrev.visible = false; syncSizeInputs(); buildFrame(); setLayer(wasLayer + depth); focusCam(); dirty = true;
+  return true;
 }
+/* underground layers: checkbox shows/hides them, the number is how deep (1-64) they go below ground level */
+function setUnder(on, d) {
+  if (on) {
+    d = Math.max(1, Math.min(64, Math.round(d) || 8)); $('#depth').value = d;
+    if (d !== depth && resizeGrid(size.x, size.y - depth, size.z, false, d) === false) { $('#depth').value = depth || 8; if (!depth) { showUnder = false; syncSizeInputs(); } return; }
+  }
+  showUnder = on; syncSizeInputs(); buildFrame(); setLayer(on ? 0 : layer); focusCam();   // ticking the box jumps to the lowest layer
+  dirty = true; emit('under');
+}
+$('#hideTerr').onchange = e => { hideTerr = e.target.checked; dirty = true; needsRender = true; };
+$('#bDelTerr').onclick = () => {
+  let n = 0; for (let i = 0; i < grid.length; i++) if (isTerrain(grid[i])) n++;
+  if (!n && !tmpl.some(v => v)) return toast('There is no terrain in this project', true);
+  if (!confirm(`Remove all terrain (${n} blocks)? Your own blocks stay. Terrain hidden under buildings is removed too.`)) return;
+  const batch = []; for (let i = 0; i < grid.length; i++) if (isTerrain(grid[i])) setCell(i, 0, batch);
+  commit(batch); tmpl.fill(0); dirty = true; needsRender = true; toast(`Removed ${n} terrain blocks`);
+};
+$('#under').onchange = e => { const on = e.target.checked; setUnder(on, on && depth ? depth : +$('#depth').value); };
+$('#depth').onchange = e => { if (showUnder) setUnder(true, +e.target.value); };
 $('#preset').onchange = e => { const p = PRESETS[e.target.value]; if (p) resizeGrid(...p); else syncSizeInputs(); };
 $('#applysize').onclick = () => resizeGrid(+$('#sx').value, +$('#sy').value, +$('#sz').value);
 
@@ -1053,7 +1123,7 @@ function expand(name, qty, raw, mid, depth = 0) {
 function totals() {
   const shop = [], raw = {}, mid = {};
   mats.forEach((m, i) => {
-    const sc = shapeCounts[i + 1]; if (!sc || !(counts[i + 1] || 0)) return;
+    const sc = shapeCounts[i + 1]; if (!sc || !(counts[i + 1] || 0) || m.free) return;
     let c = 0; sc.forEach((n, si) => { if (n) c += n * ((m.shapeCost || {})[SHAPES[si] && SHAPES[si].id] ?? (data.shapeCost || {})[SHAPES[si] && SHAPES[si].id] ?? 1); });
     c = Math.ceil(c - 1e-9);
     shop.push({ m, c, sc });
@@ -1089,7 +1159,8 @@ function serialize() {
   const rle = []; let prev = grid[0], run = 0;
   for (let i = 0; i < grid.length; i++) { if (grid[i] === prev) run++; else { rle.push(prev, run); prev = grid[i]; run = 1; } }
   rle.push(prev, run);
-  return { format: 'eco-planner', v: 2, name: $('#pname').value, dataVersion: data.dataVersion, size: [size.x, size.y, size.z], palette: mats.map(m => m.id), rle };
+  const terr = []; if (tmpl.some(v => v)) { let tp = tmpl[0], tr = 0; for (let i = 0; i < tmpl.length; i++) { if (tmpl[i] === tp) tr++; else { terr.push(tp, tr); tp = tmpl[i]; tr = 1; } } terr.push(tp, tr); }
+  return { format: 'eco-planner', v: 2, terr: terr.length ? terr : undefined, name: $('#pname').value, dataVersion: data.dataVersion, size: [size.x, size.y, size.z], depth, palette: mats.map(m => m.id), rle };
 }
 function deserialize(o) {
   if (!o || o.format !== 'eco-planner' || !Array.isArray(o.size) || !Array.isArray(o.rle)) throw new Error('Not an Eco Planner file');
@@ -1101,10 +1172,46 @@ function deserialize(o) {
     if (v && !nv) missing += r;
     if (nv) ng.fill(nv, p, Math.min(p + r, ng.length)); p += r;
   }
-  size = { x: X, y: Y, z: Z }; grid = ng; undoS = []; redoS = []; setSel(null); cancelPaste(); $('#pname').value = o.name || 'Untitled build';
-  syncSizeInputs(); buildFrame(); setLayer(Math.min(layer, Y - 1)); focusCam(); dirty = true;
+  const nt = new Uint8Array(X * Y * Z);
+  if (Array.isArray(o.terr)) { let tp = 0; for (let k = 0; k < o.terr.length; k += 2) { const m = map[o.terr[k] - 1] || 0, r = o.terr[k + 1]; if (m) nt.fill(m, tp, Math.min(tp + r, nt.length)); tp += r; } }
+  const dp = Math.max(0, Math.min(64, o.depth | 0)); depth = dp < Y ? dp : 0; showUnder = depth > 0;
+  size = { x: X, y: Y, z: Z }; grid = ng; tmpl = nt; undoS = []; redoS = []; setSel(null); cancelPaste(); $('#pname').value = o.name || 'Untitled build';
+  syncSizeInputs(); buildFrame(); setLayer(0); focusCam(); dirty = true;   // a loaded build starts on its lowest layer
   if (missing) toast(`${missing} blocks used block types missing from your data and were dropped`, true);
 }
+// "Insert build": reads another saved build and puts its blocks (not its terrain) on the clipboard, trimmed to their bounding box, then starts pasting.
+function fileToClip(o) {
+  if (!o || o.format !== 'eco-planner' || !Array.isArray(o.size) || !Array.isArray(o.rle)) throw new Error('Not an Eco Planner file');
+  const [X, Y, Z] = o.size; if (X * Y * Z > MAX_CELLS || X < 1 || Y < 1 || Z < 1) throw new Error('Invalid size');
+  const map = (o.palette || []).map(id => mats.findIndex(m => m.id === id) + 1), src = new Uint16Array(X * Y * Z);
+  let p = 0, missing = 0, skippedTerrain = 0;
+  for (let k = 0; k < o.rle.length; k += 2) {
+    const v = o.rle[k], r = o.rle[k + 1], mm = v & 255, nv = isObj(v) ? v : mm && map[mm - 1] ? (map[mm - 1] | (v & 0xFF00)) : 0;
+    if (v && !nv) missing += r;
+    if (nv && isTerrain(nv)) skippedTerrain += r; else if (nv) src.fill(nv, p, Math.min(p + r, src.length));
+    p += r;
+  }
+  const lo = [X, Y, Z], hi = [-1, -1, -1];
+  for (let y = 0; y < Y; y++) for (let z = 0; z < Z; z++) for (let x = 0; x < X; x++) if (src[(y * Z + z) * X + x]) {
+    if (x < lo[0]) lo[0] = x; if (y < lo[1]) lo[1] = y; if (z < lo[2]) lo[2] = z; if (x > hi[0]) hi[0] = x; if (y > hi[1]) hi[1] = y; if (z > hi[2]) hi[2] = z;
+  }
+  if (hi[0] < 0) throw new Error('That file has no blocks to insert');
+  const w = hi[0] - lo[0] + 1, h = hi[1] - lo[1] + 1, d = hi[2] - lo[2] + 1, cells = new Uint16Array(w * h * d);
+  for (let y = 0; y < h; y++) for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) cells[(y * d + z) * w + x] = src[((lo[1] + y) * Z + lo[2] + z) * X + lo[0] + x];
+  return { clip: { w, h, d, cells }, missing, skippedTerrain, name: o.name };
+}
+$('#bAddBuild').onclick = () => $('#fileAdd').click();
+$('#fileAdd').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const r = fileToClip(JSON.parse(await f.text()));
+    if (r.clip.w > size.x || r.clip.h > size.y - lowF() || r.clip.d > size.z) toast(`That build is ${r.clip.w}×${r.clip.h}×${r.clip.d}: bigger than this plan, parts that stick out will be cut off`, true);
+    clip = r.clip; updateSelUI(); startPaste();
+    if (!r.missing) toast(`Inserting ${r.name || f.name}: click to place it, Esc to finish`);
+    else toast(`${r.missing} blocks used block types missing from your data and were left out`, true);
+  } catch (err) { toast(err.message, true); }
+  e.target.value = '';
+};
 let saveT = 0;
 function scheduleSave() { if (window.__ecoTour) return; clearTimeout(saveT); saveT = setTimeout(() => { try { store.set('ecoplanner.autosave', JSON.stringify(serialize())); } catch {} }, 600); }
 $('#pname').oninput = scheduleSave;
@@ -1183,6 +1290,13 @@ $('#bSaves').onclick = async () => {
 };
 addEventListener('mousedown', e => { if (!e.target.closest('#savesMenu, #bSaves')) hideSaves(); });
 addEventListener('keydown', e => { if (e.key === 'Escape') { const had = savesMenu.contains(document.activeElement); hideSaves(); if (had) $('#bSaves').focus(); } });
+// Burger menu in the header: lists the file / import / help actions. Closes on outside click, Esc or after choosing an item.
+const mainMenu = $('#mainMenu'), bMenu = $('#bMenu');
+const setMenu = on => { mainMenu.hidden = !on; bMenu.setAttribute('aria-expanded', String(on)); };
+bMenu.onclick = () => { const on = mainMenu.hidden; setMenu(on); if (on) mainMenu.querySelector('button').focus(); };
+mainMenu.addEventListener('click', e => { if (e.target.closest('button')) setMenu(false); });
+addEventListener('mousedown', e => { if (!e.target.closest('#menuWrap')) setMenu(false); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && !mainMenu.hidden) { setMenu(false); bMenu.focus(); } });
 $('#bImport').onclick = async () => {
   if (!window.showOpenFilePicker) return $('#file').click();
   try {
@@ -1208,7 +1322,7 @@ async function freeUntitled() {   // first unused "Untitled N" (fills gaps) amon
 }
 $('#bNew').onclick = async () => {
   if (grid.some(v => v) && !confirm('Clear the current build?')) return;
-  grid.fill(0); undoS = []; redoS = []; dirty = true;
+  grid.fill(0); tmpl.fill(0); undoS = []; redoS = []; dirty = true; setLayer(0);
   $('#pname').value = await freeUntitled(); scheduleSave();
 };
 
@@ -1235,7 +1349,7 @@ function showDlg(id) {
   const box = d.querySelector('.box'); box.tabIndex = -1; box.focus();
 }
 function hideDlg(id) { $('#' + id).style.display = 'none'; if (dlgOpener && dlgOpener.isConnected && dlgOpener.offsetParent !== null) dlgOpener.focus(); dlgOpener = null; }
-const DLGS = { modal: () => closeModal(), shareModal: () => closeShare(), helpModal: () => closeHelp() };
+const DLGS = { modal: () => closeModal(), shareModal: () => closeShare(), helpModal: () => closeHelp(), terrainModal: () => closeTerrain() };
 function openHelp() { showDlg('helpModal'); }
 function closeHelp() { hideDlg('helpModal'); }
 $('#verTag').textContent = 'v' + __APP_VERSION__;
@@ -1302,6 +1416,7 @@ function applyData(nd) {
   if (nd.blocks.length > 255) throw new Error('Max 255 blocks');
   const remap = [0, ...mats.map(m => nd.blocks.findIndex(b => b.id === m.id) + 1)];
   for (let i = 0; i < grid.length; i++) { const g = grid[i]; if (g && !isObj(g)) { const m = remap[g & 255]; grid[i] = m ? (m | (g & 0xFF00)) : 0; } }
+  for (let i = 0; i < tmpl.length; i++) if (tmpl[i]) tmpl[i] = remap[tmpl[i]] || 0;
   data = nd; if (!data.items) data.items = {}; mats = data.blocks; undoS = []; redoS = []; clip = null; cancelPaste(); updateSelUI();
   store.set('ecoplanner.data', JSON.stringify(data));
   makeThreeMats(); buildPalette(); dirty = true;
@@ -1358,11 +1473,135 @@ function printBlueprints() {
     for (let x = 0; x <= w; x++) { g.moveTo(x * cell + .5, 0); g.lineTo(x * cell + .5, d * cell); }
     for (let z = 0; z <= d; z++) { g.moveTo(0, z * cell + .5); g.lineTo(w * cell, z * cell + .5); }
     g.stroke();
-    const h = document.createElement('h2'); h.textContent = `Layer ${y} (height ${y + 1})  ·  ` + Object.entries(counted).map(([v, n]) => `${sym(v - 1)}×${n}`).join('  ');
+    const h = document.createElement('h2'); h.textContent = (y < depth ? `Layer ${y - depth} (underground)` : `Layer ${y - depth} (height ${y - depth + 1})`) + '  ·  ' + Object.entries(counted).map(([v, n]) => `${sym(v - 1)}×${n}`).join('  ');
     sec.appendChild(h); sec.appendChild(c); P.appendChild(sec);
   }
   document.body.classList.add('printing'); window.print(); document.body.classList.remove('printing');
 }
+
+/* ---------------------------- terrain import ---------------------------- */
+// Game (x, z) -> image pixel: column = x + MAP_DX, row = height + MAP_DZ - z. Measured by matching a web-map screenshot (centre 544, 976) to the
+// image: it sat at pixel (552, 628) of a 1600 px map, within about a block. Re-check if another server's map looks shifted.
+const MAP_DX = 8, MAP_DZ = 4;
+// Reads the server's HeightMapLatest.gif (grey value = block height, 1 pixel = 1 block) and builds grass/water around a centre point.
+let terrainImg = null;   // { src, w, h, d: Uint8Array of heights, k: Uint8Array of surface kinds (0 grass, 1 sand, 2 snow) or null }
+// Colours of TerrainLatest.gif that mean sand (beach, desert) and snow/ice; anything else on land stays grass.
+const SAND_RGB = [[232, 215, 129], [211, 173, 15]], SNOW_RGB = [[245, 245, 245], [176, 209, 195], [182, 213, 214]];
+function surfaceKind(r, g, b) {
+  const near = L => L.some(c => (c[0] - r) ** 2 + (c[1] - g) ** 2 + (c[2] - b) ** 2 < 300);
+  return near(SNOW_RGB) ? 2 : near(SAND_RGB) ? 1 : 0;
+}
+async function readPixels(blob) {
+  const bm = await createImageBitmap(blob), c = document.createElement('canvas'); c.width = bm.width; c.height = bm.height;
+  const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bm, 0, 0);
+  return { w: c.width, h: c.height, px: g.getImageData(0, 0, c.width, c.height).data };
+}
+async function loadHeightMap() {
+  const f = $('#tFile').files[0], f2 = $('#tFile2').files[0];
+  let blob, blob2 = null, src;
+  if (f) { blob = f; blob2 = f2 || null; src = 'file:' + f.name + ':' + f.size + ':' + f.lastModified + (f2 ? ':' + f2.name + ':' + f2.size + ':' + f2.lastModified : ''); }
+  else {
+    let u = $('#tUrl').value.trim(); if (!u) throw new Error('Enter the server link or choose the height map file');
+    if (!/^https?:\/\//i.test(u)) u = 'http://' + u;
+    const base = u.replace(/\/+$/, '').replace(/\/Layers\/.*$/i, ''); src = base;
+    if (terrainImg && terrainImg.src === src) return terrainImg;
+    if (location.protocol === 'https:' && u.startsWith('http:')) throw new Error('This page is https, so the browser blocks the http server. Download HeightMapLatest.gif (and TerrainLatest.gif) from the server page and choose the files instead');
+    try { const r = await fetch(base + '/Layers/HeightMapLatest.gif'); if (!r.ok) throw new Error('HTTP ' + r.status); blob = await r.blob(); }
+    catch (e) { throw new Error('Could not download the height map (' + e.message + '). Download HeightMapLatest.gif and TerrainLatest.gif from the server page and choose the files instead'); }
+    try { const r = await fetch(base + '/Layers/TerrainLatest.gif'); if (r.ok) blob2 = await r.blob(); } catch {}   // colours are optional: without them everything is grass
+  }
+  if (terrainImg && terrainImg.src === src) return terrainImg;
+  const H = await readPixels(blob), d = new Uint8Array(H.w * H.h);
+  for (let i = 0; i < d.length; i++) d[i] = H.px[i * 4];
+  let k = null;
+  if (blob2) {
+    const T = await readPixels(blob2);
+    if (T.w === H.w && T.h === H.h) { k = new Uint8Array(d.length); for (let i = 0; i < d.length; i++) k[i] = surfaceKind(T.px[i * 4], T.px[i * 4 + 1], T.px[i * 4 + 2]); }
+  }
+  return terrainImg = { src, w: H.w, h: H.h, d, k };
+}
+// Pure: columns -> block list. Ground zero (layer 0) = lowest dry ground, or sea level when water is in the area. Grass is a thin skin
+// (th blocks, longer only where a lower neighbour would leave a see-through gap); water is a single block at sea level.
+function buildTerrain(img, x0, z0, X, Z, sea, th) {
+  const top = new Int32Array(X * Z).fill(-1), kind = new Uint8Array(X * Z), wat = new Uint8Array(X * Z), eh = new Int32Array(X * Z).fill(-1);
+  let g = Infinity, outside = 0;
+  for (let z = 0; z < Z; z++) for (let x = 0; x < X; x++) {
+    const px = ((x0 + x) % img.w + img.w) % img.w, pz = ((z0 + z) % img.h + img.h) % img.h, k = z * X + x;   // Eco worlds wrap around at the edges
+    const h = img.d[pz * img.w + px]; wat[k] = h < sea ? 1 : 0; if (img.k) kind[k] = img.k[pz * img.w + px]; eh[k] = Math.max(h, sea); if (eh[k] < g) g = eh[k];
+  }
+  if (g === Infinity) return { cells: [], g: 0, relief: 0, outside, water: 0 };
+  let relief = 0, water = 0;
+  for (let k = 0; k < X * Z; k++) if (eh[k] >= 0) { top[k] = eh[k] - g; if (top[k] > relief) relief = top[k]; water += wat[k]; }
+  const cells = [];   // x, layer, z, 1 = grass / 2 = water / 3 = sand / 4 = snow
+  for (let z = 0; z < Z; z++) for (let x = 0; x < X; x++) {
+    const k = z * X + x, t = top[k]; if (t < 0) continue;
+    if (wat[k]) { cells.push(x, t, z, 2); continue; }
+    let nb = t;
+    if (x > 0 && top[k - 1] >= 0) nb = Math.min(nb, top[k - 1]);
+    if (x < X - 1 && top[k + 1] >= 0) nb = Math.min(nb, top[k + 1]);
+    if (z > 0 && top[k - X] >= 0) nb = Math.min(nb, top[k - X]);
+    if (z < Z - 1 && top[k + X] >= 0) nb = Math.min(nb, top[k + X]);
+    const bottom = Math.max(0, Math.min(t - th + 1, nb + 1));
+    for (let y = bottom; y <= t; y++) cells.push(x, y, z, kind[k] === 2 ? 4 : kind[k] === 1 ? 3 : 1);
+  }
+  return { cells, g, relief, outside, water, top, wat, kind };
+}
+function terrainArgs() {
+  const cx = Math.round(+$('#tX').value), cz = Math.round(+$('#tZ').value), sea = Math.round(+$('#tSea').value), th = Math.max(1, Math.min(3, Math.round(+$('#tThick').value) || 3));
+  if (!Number.isFinite(cx) || !Number.isFinite(cz)) throw new Error('Enter the centre X and Z');
+  return { cx, cz, x0: cx + MAP_DX - (size.x >> 1), sea: Number.isFinite(sea) ? sea : 60, th };
+}
+async function terrainPrepare() {
+  const img = await loadHeightMap(), a = terrainArgs();
+  a.z0 = img.h + MAP_DZ - a.cz - (size.z >> 1);   // game z grows northwards but image rows grow downwards: flip it, so the plan matches the picture
+  const r = buildTerrain(img, a.x0, a.z0, size.x, size.z, a.sea, a.th);
+  return { img, a, r };
+}
+function terrainDrawPreview(r) {
+  const c = $('#tPrev'); c.width = size.x; c.height = size.z; const g = c.getContext('2d'), im = g.createImageData(size.x, size.z);
+  for (let k = 0; k < size.x * size.z; k++) {
+    let col = [27, 31, 36];
+    if (r.top && r.top[k] >= 0) col = r.wat[k] ? [47, 111, 192] : r.kind[k] === 2 ? [240, 244, 247] : r.kind[k] === 1 ? [227, 207, 134] : (f => [60 + 90 * f | 0, 120 + 70 * f | 0, 30 + 40 * f | 0])(r.relief ? r.top[k] / r.relief : 0);
+    im.data.set([...col, 255], k * 4);
+  }
+  g.putImageData(im, 0, 0);
+}
+function terrainInfo(r, a) {
+  const hb = size.y - depth;
+  const zHi = a.cz + (size.z >> 1);
+  const xLo = a.cx - (size.x >> 1);
+  return `Area x ${xLo}..${xLo + size.x - 1}, z ${zHi - size.z + 1}..${zHi}. Ground zero = height ${r.g}. Highest ground is ${r.relief} layers above it; your plan has ${hb}.` + (r.relief >= hb ? ' The top will be cut off.' : '') + (r.outside ? ` ${r.outside} columns are outside the world.` : '');
+}
+$('#bTerrain').onclick = () => { $('#tStatus').textContent = ''; showDlg('terrainModal'); };
+const closeTerrain = () => hideDlg('terrainModal');
+$('#tClose').onclick = closeTerrain; $('#terrainModal').onclick = e => { if (e.target.id === 'terrainModal') closeTerrain(); };
+$('#tPreview').onclick = async () => {
+  const st = $('#tStatus'); st.textContent = 'Loading…'; st.style.color = '';
+  try { const { a, r } = await terrainPrepare(); terrainDrawPreview(r); st.textContent = terrainInfo(r, a); }
+  catch (e) { st.textContent = e.message; st.style.color = '#ff9b8a'; }
+};
+$('#tImport').onclick = async () => {
+  const st = $('#tStatus'); st.textContent = 'Loading…'; st.style.color = '';
+  try {
+    const ids = ['grass', 'water', 'sand', 'snow'].map(id => mats.findIndex(m => m.id === id) + 1);
+    if (ids.includes(0)) throw new Error('Your block data has no Grass/Water/Sand/Snow. Use Reset to starter set in the block data editor');
+    const { a, r } = await terrainPrepare(); terrainDrawPreview(r);
+    const hb = size.y - depth, batch = []; let placed = 0, clipped = 0, kept = 0;
+    for (let i = 0; i < grid.length; i++) if (isTerrain(grid[i])) setCell(i, 0, batch);   // a new import replaces the old terrain, never your blocks
+    tmpl.fill(0);
+    for (let n = 0; n < r.cells.length; n += 4) {
+      const x = r.cells[n], l = r.cells[n + 1], z = r.cells[n + 2], y = l + depth;
+      if (l >= hb) { clipped++; continue; }
+      const i = idx(x, y, z), tm = ids[r.cells[n + 3] - 1]; tmpl[i] = tm;   // remembered even under a building, so it returns when the building leaves
+      if (grid[i]) { kept++; continue; }
+      setCell(i, mk(tm, 0, 0), batch); placed++;
+    }
+    commit(batch); dirty = true; needsRender = true;
+    st.textContent = `Placed ${placed} blocks. ` + terrainInfo(r, a) + (clipped ? ` ${clipped} blocks above the plan height were cut off.` : '') + (kept ? ` ${kept} cells were already taken and left alone.` : '');
+    st.style.color = clipped ? '#ffd34d' : '';
+    toast(clipped ? `Terrain placed, ${clipped} blocks cut off at the top` : `Terrain placed (${placed} blocks)`, !!clipped);
+  } catch (e) { st.textContent = e.message; st.style.color = '#ff9b8a'; }
+};
 
 /* ------------------------------ misc ------------------------------ */
 let toastT = 0;
@@ -1406,6 +1645,6 @@ syncPressed();
 /* init */
 makeThreeMats(); buildPalette(); buildShapes(); updateSelUI(); refreshFigUI(); buildFrame(); syncSizeInputs(); setLayer(0); resize();
 try { const a = store.get('ecoplanner.autosave'); if (a) deserialize(JSON.parse(a)); else focusCam(); } catch { focusCam(); }
-window.__eco = { selectConnected, get grid() { return grid; }, get size() { return size; }, get clip() { return clip; }, get sel() { return sel; }, setSel, rebuild, setLayer, camera, controls };
+window.__eco = { setCell, commit, moveSelection, undo, redo, serialize, deserialize, get tmpl() { return tmpl; }, selectConnected, get grid() { return grid; }, get size() { return size; }, get clip() { return clip; }, get sel() { return sel; }, setSel, rebuild, setLayer, camera, controls };
 initTutorial({ bus, serialize, deserialize, setTool, setShape, selectMat, setLayer, toggleFigPanel, toggleItemPanel, setSel, getState: () => ({ tool, cur, curShape, curRot, layer, sel, grid, size }), store });
 loop();
