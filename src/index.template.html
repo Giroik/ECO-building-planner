@@ -74,6 +74,11 @@ h3:first-child{margin-top:0}
 #itemPanel label{color:#3a424c}
 #figPanel :focus-visible{outline-color:#2b7de9}
 #itemPanel :focus-visible{outline-color:#2b7de9}
+#menuWrap{position:relative}
+#mainMenu{position:absolute;right:0;top:calc(100% + 6px);min-width:190px;background:#1d2228;border:1px solid #38414b;border-radius:8px;padding:6px;display:flex;flex-direction:column;gap:2px;z-index:30;box-shadow:0 6px 20px #000a}
+#mainMenu[hidden]{display:none}
+#mainMenu button{text-align:left;width:100%;margin:0}
+#mainMenu hr{border:0;border-top:1px solid #38414b;margin:4px 0;width:100%}
 #savesMenu{position:fixed;min-width:220px;max-height:60vh;overflow:auto;background:#1d2228f2;border:1px solid #38414b;border-radius:8px;padding:6px;display:none;z-index:20}
 #savesMenu .sv{display:flex;gap:4px;margin:2px 0}
 #savesMenu .sv button{margin:0}
@@ -103,6 +108,16 @@ td{padding:2px 4px;border-bottom:1px solid #262d35}
 td.n{text-align:right;font-variant-numeric:tabular-nums}
 .note{color:#a3aeba;font-size:12px;margin-top:6px}
 .row{display:flex;gap:6px;align-items:center;margin:4px 0}
+#terrainModal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:10}
+#terrainModal .box{background:#1d2228;border:1px solid #38414b;border-radius:8px;padding:14px;width:min(560px,92vw);max-height:90vh;overflow:auto;display:flex;flex-direction:column;gap:8px}
+#terrainModal input[type=text],#terrainModal input[type=number]{width:100%}
+#terrainModal .fld{display:flex;flex-direction:column;align-items:stretch;gap:3px;font-size:12px;color:#aab4be}
+#terrainModal .tgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}
+#terrainModal details{border:1px solid #38414b;border-radius:6px;padding:6px 10px;display:flex;flex-direction:column;gap:6px}
+#terrainModal .steps{margin:0;padding-left:20px;font-size:12px;color:#aab4be;display:flex;flex-direction:column;gap:3px}
+#terrainModal summary{cursor:pointer;font-size:12px}
+#terrainModal details[open] summary{margin-bottom:4px}
+#tPrev{width:100%;max-height:240px;object-fit:contain;image-rendering:pixelated;background:#1b1f24;border:1px solid #38414b}
 #modal,#shareModal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:10}
 #modal .box,#shareModal .box{background:#1d2228;border:1px solid #38414b;border-radius:8px;padding:14px;width:min(760px,92vw);max-height:90vh;display:flex;flex-direction:column;gap:8px}
 #shareModal textarea{height:16vh;font-family:Consolas,monospace;font-size:12px;width:100%;word-break:break-all}
@@ -168,14 +183,24 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
     <input type="number" id="sz" aria-label="Depth (Z)" min="1" max="256">
     <button id="applysize" title="Apply the build size">Resize</button>
     <span class="sp"></span>
-    <button id="bNew" title="Start a new empty build">New</button>
-    <button id="bSave" title="Save to the saves folder (Ctrl+S)">Save</button>
-    <button id="bImport" title="Open a saved build file">Open…</button>
-    <button id="bExport" title="Export the build as a file">Export file</button>
-    <button id="bShare" aria-haspopup="dialog">Share code</button>
-    <button id="bHelp" aria-haspopup="dialog" title="Controls and shortcuts (?)">? Help</button>
     <button id="tgR" class="on" aria-controls="right" title="Show/hide the shopping list panel (period key)">Lists ☰</button>
+    <span id="menuWrap">
+      <button id="bMenu" aria-haspopup="true" aria-expanded="false" aria-controls="mainMenu" title="More options">☰ Menu</button>
+      <div id="mainMenu" role="menu" hidden>
+        <button id="bNew" role="menuitem" title="Start a new empty build">New</button>
+        <button id="bSave" role="menuitem" title="Save to the saves folder (Ctrl+S)">Save</button>
+        <button id="bExport" role="menuitem" title="Export the build as a file">Save as</button>
+        <button id="bImport" role="menuitem" title="Open a saved build file">Open</button>
+        <button id="bAddBuild" role="menuitem" title="Add the blocks of a saved build file into this project, then click to place them">Insert build</button>
+        <hr>
+        <button id="bShare" role="menuitem" aria-haspopup="dialog">Share code</button>
+        <button id="bTerrain" role="menuitem" aria-haspopup="dialog" title="Copy the ground shape from an Eco server">Import terrain</button>
+        <hr>
+        <button id="bHelp" role="menuitem" aria-haspopup="dialog" title="Controls and shortcuts (?)">? Help</button>
+      </div>
+    </span>
     <input type="file" id="file" accept=".json,application/json" hidden>
+    <input type="file" id="fileAdd" accept=".json,application/json" hidden>
   </header>
 
   <aside id="left" aria-label="Tools and blocks">
@@ -206,6 +231,9 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
     <div class="row"><span id="layerTxt" role="status">Layer 0</span></div>
     <div class="row"><label><input type="checkbox" id="slice"> Hide layers above</label></div>
     <div class="row"><label><input type="checkbox" id="sliceLow"> Hide layers below</label></div>
+    <div class="row"><label><input type="checkbox" id="under"> Underground layers</label></div>
+    <div class="row"><label><input type="checkbox" id="hideTerr"> Hide terrain</label><span class="sp"></span><button id="bDelTerr" title="Delete all grass, sand, snow and water blocks from the terrain import">Remove terrain</button></div>
+    <div class="row" id="depthRow" style="display:none"><label for="depth">Max depth</label><input type="number" id="depth" min="1" max="64" value="8" style="width:64px" aria-label="Max depth below ground (1 to 64)"> <span class="note" style="margin:0">blocks, max 64</span></div>
 
     <h3>Shape</h3>
     <div class="tools" id="shapes"></div>
@@ -276,6 +304,31 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
   <div class="note" id="mHelp"></div>
   <textarea id="mText" aria-labelledby="mTitle" spellcheck="false"></textarea>
   <div class="row"><button id="mOk"></button><button id="mAlt" style="display:none"></button><span class="sp"></span><button id="mClose">Close</button></div>
+</div></div>
+<div id="terrainModal"><div class="box" role="dialog" aria-modal="true" aria-labelledby="tTitle">
+  <b id="tTitle">Import terrain from an Eco server</b>
+  <div class="note" style="margin:0">Copies the ground (grass, sand, snow and water) around a point of the server map. The area has the same size as your plan, and the lowest dry ground becomes layer 0.</div>
+  <label class="fld">Server link<input type="text" id="tUrl" value="" spellcheck="false"></label>
+  <details id="tFiles"><summary>Link blocked? Choose the map files instead</summary>
+    <ol class="steps">
+      <li>Open your server link in a browser.</li>
+      <li>Add <b>/Layers/HeightMapLatest.gif</b> to the end of the link, press Enter, right-click the picture and choose <b>Save image as</b>.</li>
+      <li>Do the same with <b>/Layers/TerrainLatest.gif</b>. It is optional, but without it everything becomes grass.</li>
+      <li>Choose the two saved files below.</li>
+	  <br>
+    </ol>
+    <label class="fld">Height map (HeightMapLatest.gif)<input type="file" id="tFile" accept="image/*"></label>
+    <label class="fld">Terrain colours (TerrainLatest.gif), optional: needed for sand and snow<input type="file" id="tFile2" accept="image/*"></label>
+  </details>
+  <div class="tgrid">
+    <label class="fld">Centre X<input type="number" id="tX" value="800"></label>
+    <label class="fld">Centre Z<input type="number" id="tZ" value="800"></label>
+    <label class="fld">Sea level<input type="number" id="tSea" value="60" min="0" max="255"></label>
+    <label class="fld">Ground thickness, 1 to 3 blocks<input type="number" id="tThick" value="3" min="1" max="3"></label>
+  </div>
+  <canvas id="tPrev" width="32" height="32" aria-label="Preview of the terrain area"></canvas>
+  <div class="note" id="tStatus" role="status" style="margin:0"></div>
+  <div class="row"><button id="tPreview">Preview</button><button id="tImport">Import</button><span class="sp"></span><button id="tClose">Close</button></div>
 </div></div>
 <div id="shareModal"><div class="box" role="dialog" aria-modal="true" aria-labelledby="shTitle">
   <b id="shTitle">Your share code</b>
