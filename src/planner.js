@@ -546,12 +546,12 @@ function figCells(kind, lo, hi, o) {
 function figBox(a, b) {
   return { lo: [0, 1, 2].map(k => Math.min(a[k], b[k])), hi: [0, 1, 2].map(k => Math.max(a[k], b[k])) };
 }
-function doFigure(a, b) {
+function doFigure(a, b, opts = figOpts()) {
   const { lo, hi } = figBox(a, b), batch = [], v = curVal();
   // Sloped shapes on a round or pointed figure each face the centre (uphill toward the middle), so every side looks outward-down.
   const turn = ['sphere', 'dome', 'cone', 'pyramid'].includes(curFig) && ['stair', 'ramp', 'corner', 'inner'].includes(SHAPES[curShape].id);
   const cx = (lo[0] + hi[0] + 1) / 2, cz = (lo[2] + hi[2] + 1) / 2;
-  const cells = figCells(curFig, lo, hi, figOpts()), has = new Set(cells.map(c => c.join()));
+  const cells = figCells(curFig, lo, hi, opts), has = new Set(cells.map(c => c.join()));
   const cornerOn = turn && curFig === 'pyramid' && SHAPES[curShape].id === 'ramp' && allowed(cur, SHAPES.findIndex(q => q.id === 'corner'));
   const CORNER_ROT = { '1,1': 0, '1,-1': 1, '-1,-1': 2, '-1,1': 3 };   // outward x,z signs -> corner rotation
   for (const c of cells) if (inB(...c)) {
@@ -573,20 +573,66 @@ function doFigure(a, b) {
 function updateFigPreview() {
   const b = tool === 'figure' && boxA && boxEnd;
   if (!b) { figPrev.visible = false; return; }
-  const { lo, hi } = figBox(boxA, b);
+  showFigPreview(boxA, b, figOpts());
+}
+function showFigPreview(a, b, opts) {
+  const { lo, hi } = figBox(a, b);
   if ((hi[0] - lo[0] + 1) * (hi[1] - lo[1] + 1) * (hi[2] - lo[2] + 1) > 300000) { figPrev.visible = false; return; }
-  const cells = figCells(curFig, lo, hi, figOpts()), m4 = new THREE.Matrix4();
+  const cells = figCells(curFig, lo, hi, opts), m4 = new THREE.Matrix4();
   figPrev.count = Math.min(cells.length, FIG_MAX);
   for (let i = 0; i < figPrev.count; i++) { m4.makeTranslation(cells[i][0] + 0.5, cells[i][1] + 0.5, cells[i][2] + 0.5); figPrev.setMatrixAt(i, m4); }
   figPrev.instanceMatrix.needsUpdate = true; figPrev.visible = true;
   $('#status').textContent += `  ·  ${cells.length} blocks`;
 }
+/* Stack a figure on top of a build: it takes the width and depth of the layer you point at. Click places it with a ready height;
+   Shift+click locks the spot first, then the mouse sets the height and a second click places it. */
+let figStack = false, stackLock = null;   // stackLock: footprint held while the height is being set
+// Footprint (bounding box) of the top layer under the cursor: climb the clicked column to the top, then follow the touching blocks on that layer.
+function stackBase(hit) {
+  const solid = (x, y, z) => { if (!inB(x, y, z)) return false; const v = grid[idx(x, y, z)]; return !!v && !isTerrain(v) && !isObj(v); };
+  let [x, y, z] = hit; if (!solid(x, y, z)) return null;
+  while (solid(x, y + 1, z)) y++;
+  const seen = new Set([x + ',' + z]), stack = [[x, z]], lo = [x, y + 1, z], hi = [x, y + 1, z];
+  while (stack.length) {
+    const [px, pz] = stack.pop();
+    lo[0] = Math.min(lo[0], px); lo[2] = Math.min(lo[2], pz); hi[0] = Math.max(hi[0], px); hi[2] = Math.max(hi[2], pz);
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) { const k = (px + dx) + ',' + (pz + dz); if (!seen.has(k) && solid(px + dx, y, pz + dz)) { seen.add(k); stack.push([px + dx, pz + dz]); } }
+  }
+  return { lo, hi };
+}
+// A natural height for the figure on that footprint: pointed and round tops step one block per side, the others are 3 high.
+function stackHeight(b) {
+  const w = b.hi[0] - b.lo[0] + 1, d = b.hi[2] - b.lo[2] + 1, m = Math.min(w, d);
+  return curFig === 'sphere' ? m : ['pyramid', 'cone', 'dome'].includes(curFig) ? Math.ceil(m / 2) : 3;
+}
+const stackOpts = () => ({ ...figOpts(), orient: 'floor' });   // stacked figures always lie flat
+function stackBox(e) {
+  const base = stackLock || (hover && hover.hit && stackBase(hover.hit));
+  if (!base) return null;
+  const y0 = base.lo[1], top = stackLock ? Math.max(y0, heightAt(e, base.hi[0], base.hi[2], y0 + stackHeight(base) - 1)) : y0 + stackHeight(base) - 1;
+  return { a: base.lo, b: [base.hi[0], top, base.hi[2]] };
+}
+function updateStackHover(e) {
+  ghostOff();
+  const s = stackBox(e);
+  if (!s) { figPrev.visible = false; $('#status').textContent = 'Point at the top of a build to stack on it'; needsRender = true; return; }
+  $('#status').textContent = `${s.b[0] - s.a[0] + 1}×${s.b[1] - s.a[1] + 1}×${s.b[2] - s.a[2] + 1}` + (stackLock ? '  ·  click to set height' : '');
+  showFigPreview(s.a, s.b, stackOpts()); needsRender = true;
+}
+function stackClick(e) {
+  if (!stackLock && e.shiftKey) { stackLock = hover && hover.hit ? stackBase(hover.hit) : null; updateStackHover(e); return; }
+  const s = stackBox(e); if (!s) return;
+  doFigure(s.a, [s.b[0], Math.min(size.y - 1, s.b[1]), s.b[2]], stackOpts());
+  if (s.b[1] > size.y - 1) toast('Cut off at the top of the build area', true);
+  stackLock = null; figPrev.visible = false; needsRender = true;
+}
+const cancelStack = () => { stackLock = null; figPrev.visible = false; needsRender = true; };
 function refreshFigUI() {
   $('#bFig').classList.toggle('on', $('#figPanel').style.display === 'block');
   document.querySelectorAll('#figs [data-fig]').forEach(b => b.classList.toggle('on', tool === 'figure' && b.dataset.fig === curFig));
   document.querySelectorAll('#figMode [data-filled]').forEach(b => b.classList.toggle('on', (b.dataset.filled === '1') === figFilled));
   document.querySelectorAll('#figOr [data-or]').forEach(b => b.classList.toggle('on', b.dataset.or === figOrient));
-  $('#figHint').textContent = tool === 'figure' ? 'Three clicks: one corner, the opposite corner, then the height. Esc cancels.' : '';
+  $('#figHint').textContent = tool !== 'figure' ? '' : figStack ? 'Click the top of a build to stack the figure on it. Shift+click to choose the height. Esc cancels.' : 'Three clicks: one corner, the opposite corner, then the height. Esc cancels.';
 }
 const toggleFigPanel = open => { $('#figPanel').style.display = open ? 'block' : 'none'; layoutPanels(); $('#bFig').setAttribute('aria-expanded', open ? 'true' : 'false'); refreshFigUI(); emit('figpanel', !!open); };
 $('#bFig').onclick = () => toggleFigPanel($('#figPanel').style.display !== 'block'); $('#figClose').onclick = () => toggleFigPanel(false);
@@ -594,6 +640,8 @@ document.querySelectorAll('#figs [data-fig]').forEach(b => b.onclick = () => { c
 document.querySelectorAll('#figMode [data-filled]').forEach(b => b.onclick = () => { figFilled = b.dataset.filled === '1'; refreshFigUI(); if (lastE) updateHover(lastE); });
 document.querySelectorAll('#figOr [data-or]').forEach(b => b.onclick = () => { figOrient = b.dataset.or; refreshFigUI(); if (lastE) updateHover(lastE); });
 $('#figT').oninput = () => { if (lastE) updateHover(lastE); }; $('#figFlip').onchange = () => { if (lastE) updateHover(lastE); };
+function setFigStack(on) { figStack = on; $('#figStack').checked = on; boxA = null; boxPrev.visible = false; cancelStack(); refreshFigUI(); emit('figstack', on); }
+$('#figStack').onchange = e => setFigStack(e.target.checked);
 /* ------------------------------ items (doors) ------------------------------ */
 // Pick an item in the Items menu, then click where it goes. A door fills 2 cells (one above the other) and turns to run along the walls beside it.
 let curItem = 0, itemRot = 0, itemAuto = true;   // curItem: 1-based index into OBJECTS
@@ -633,6 +681,67 @@ function toggleItemPanel(open) { $('#itemPanel').style.display = open ? 'block' 
 function layoutPanels() { $('#itemPanel').style.left = $('#figPanel').style.display === 'block' ? '266px' : '8px'; }   // both menus can be open: Items sits beside Figures
 $('#bItems').onclick = () => toggleItemPanel($('#itemPanel').style.display !== 'block'); $('#itemClose').onclick = () => toggleItemPanel(false);
 document.querySelectorAll('#items [data-item]').forEach(b => b.onclick = () => { curItem = OBJECTS.findIndex(o => o.id === b.dataset.item) + 1; itemAuto = true; itemRot = 0; setTool('item'); });
+/* -------------------------- ruler and size labels -------------------------- */
+// Ruler tool: click cell A, then cell B. Shows the straight distance between their centres and how many blocks the span covers on each axis.
+let rulerA = null, rulerB = null, rulerTip = null;   // rulerTip: cell under the cursor while B is not set yet
+const rulerLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0x4dd0e1, depthTest: false, transparent: true }));
+rulerLine.renderOrder = 9; rulerLine.frustumCulled = false; rulerLine.visible = false; world.add(rulerLine);
+const rulerMark = () => { const m = new THREE.LineSegments(new THREE.EdgesGeometry(boxGeo), new THREE.LineBasicMaterial({ color: 0x4dd0e1, depthTest: false, transparent: true })); m.scale.setScalar(1.04); m.renderOrder = 9; m.visible = false; world.add(m); return m; };
+const rulerMarkA = rulerMark(), rulerMarkB = rulerMark();
+const rulerEnd = () => rulerB || rulerTip;
+function rulerInfo() {
+  const a = rulerA, b = rulerEnd(), d = [0, 1, 2].map(k => Math.abs(b[k] - a[k]));
+  return { dist: Math.hypot(...d).toFixed(1), span: d.map(v => v + 1) };
+}
+function drawRuler() {
+  const a = rulerA, b = rulerEnd();
+  rulerMarkA.visible = !!a; if (a) rulerMarkA.position.set(a[0] + 0.5, a[1] + 0.5, a[2] + 0.5);
+  rulerMarkB.visible = !!(a && b); rulerLine.visible = !!(a && b);
+  if (a && b) {
+    rulerMarkB.position.set(b[0] + 0.5, b[1] + 0.5, b[2] + 0.5);
+    const p = rulerLine.geometry.attributes.position; p.setXYZ(0, a[0] + 0.5, a[1] + 0.5, a[2] + 0.5); p.setXYZ(1, b[0] + 0.5, b[1] + 0.5, b[2] + 0.5); p.needsUpdate = true;
+  }
+  needsRender = true;
+}
+function clearRuler() { rulerA = rulerB = rulerTip = null; drawRuler(); }
+const rulerCell = () => hover && (hover.hit || hover.place);
+function updateRulerHover() {
+  ghostOff();
+  const t = rulerCell(); rulerTip = rulerA && !rulerB ? t : null;
+  if (rulerA && rulerEnd()) { const r = rulerInfo(); $('#status').textContent = `distance ${r.dist}`; }
+  else $('#status').textContent = t ? `cell ${t[0]}, ${t[1]}, ${t[2]}  ·  click to ${rulerA ? 'set point B' : 'set point A'}` : '–';
+  drawRuler();
+}
+function ghostOff() { ghost.visible = false; boxPrev.visible = false; linePrev.visible = false; figPrev.visible = false; startMark.visible = false; }
+function rulerClick() {
+  const t = rulerCell(); if (!t) return;
+  if (!rulerA || rulerB) { rulerA = t.slice(); rulerB = null; } else rulerB = t.slice();
+  updateRulerHover();
+}
+// Small numbers over the 3D view: the size of the selection (X, Y, Z) and the ruler distance. Redrawn with every frame that moves.
+const labelLayer = $('#labels'), labelEls = {};
+const labelPos = new THREE.Vector3();
+function label(key, text, x, y, z) {
+  let el = labelEls[key];
+  if (text === null) { if (el) el.hidden = true; return; }
+  if (!el) { el = labelEls[key] = document.createElement('div'); el.className = 'lbl ' + key; labelLayer.appendChild(el); }
+  labelPos.set(x, y - depth, z).project(camera);
+  el.hidden = labelPos.z > 1 || labelPos.z < -1;
+  el.textContent = text;
+  el.style.left = (labelPos.x + 1) / 2 * cv.clientWidth + cv.offsetLeft + 'px';
+  el.style.top = (1 - labelPos.y) / 2 * cv.clientHeight + cv.offsetTop + 'px';
+}
+function drawLabels() {
+  if (sel && !pasting) {
+    const off = [0, 0, 0]; if (giz) off[giz.k] = giz.d;
+    const lo = sel.lo.map((v, k) => v + off[k]), hi = sel.hi.map((v, k) => v + 1 + off[k]), c = lo.map((v, k) => (v + hi[k]) / 2), n = sel.hi.map((v, k) => v - sel.lo[k] + 1);
+    const nx = camera.position.x > c[0] ? hi[0] : lo[0], nz = camera.position.z > c[2] ? hi[2] : lo[2], fz = nz === hi[2] ? lo[2] : hi[2];   // label the edges facing the camera
+    label('dx', 'X ' + n[0], c[0], lo[1], nz); label('dz', 'Z ' + n[2], nx, lo[1], c[2]); label('dy', 'Y ' + n[1], nx, c[1], fz);
+  } else { label('dx', null); label('dy', null); label('dz', null); }
+  const b = rulerA && rulerEnd();
+  if (b) { const r = rulerInfo(); label('rl', `${r.dist} (X ${r.span[0]}, Y ${r.span[1]}, Z ${r.span[2]})`, (rulerA[0] + b[0] + 1) / 2, (rulerA[1] + b[1] + 1) / 2, (rulerA[2] + b[2] + 1) / 2); }
+  else label('rl', null);
+}
 /* ------------------------- selection / clipboard ------------------------- */
 let sel = null, clip = null, pasting = false, pasteAt = null;
 const selBox = new THREE.Mesh(boxGeo, new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.12, depthWrite: false }));
@@ -873,6 +982,8 @@ function updateHover(e) {
   lastE = e; hover = pick(e);
   if (pasting) { ghost.visible = false; boxPrev.visible = false; linePrev.visible = false; showPaste(hover.place || null); return; }
   if (tool === 'item') { updateItemHover(); return; }
+  if (tool === 'ruler') { updateRulerHover(); return; }
+  if (tool === 'figure' && figStack) { updateStackHover(e); return; }
   const show = tool === 'erase' || tool === 'pick' || tool === 'boxerase' ? hover.hit : hover.place;
   const t = tool === 'paint' ? hover.paint : (tool === 'boxfill' || tool === 'place' || tool === 'figure') ? hover.place : (tool === 'boxerase' || tool === 'select' ? (hover.hit || hover.place) : hover.hit);
   if (t) {
@@ -940,6 +1051,8 @@ cv.addEventListener('pointerdown', e => {
   else if (tool === 'selectcon') { if (hover.hit) selectConnected(idx(...hover.hit)); else setSel(null); }
   else if (tool === 'pick') { if (hover.hit && !isObj(grid[idx(...hover.hit)])) { const v = grid[idx(...hover.hit)]; selectMat(v & 255); setShape((v >> 8) & 15, (v >> 12) & 3); setTool('place'); } }
   else if (tool === 'item') placeItem();
+  else if (tool === 'ruler') rulerClick();
+  else if (tool === 'figure' && figStack) stackClick(e);
   else if (box3()) {   // 3 clicks: corner, opposite corner on the floor of the box, then height
     if (boxA && boxB) { const top = [boxB[0], heightAt(e, boxB[0], boxB[2], boxA[1]), boxB[2]]; if (tool === 'select') setSel(boxA, top); else if (tool === 'figure') { doFigure(boxA, top); figPrev.visible = false; } else doBox(boxA, top); boxA = boxB = null; boxPrev.visible = false; }
     else { const t = boxTarget(); if (!t) return; if (!boxA) { boxA = t.slice(); boxB = null; } else boxB = [t[0], boxA[1], t[2]]; }
@@ -956,14 +1069,15 @@ cv.addEventListener('pointerdown', e => { rc = e.button === 2 ? [e.clientX, e.cl
 cv.addEventListener('pointerup', e => {
   if (e.button !== 2 || !rc) return;
   const moved = Math.hypot(e.clientX - rc[0], e.clientY - rc[1]) > 5; rc = null; if (moved) return;
-  if (pasting) cancelPaste(); else if (boxA) { boxA = boxB = null; boxPrev.visible = false; figPrev.visible = false; needsRender = true; } else setSel(null);
+  if (pasting) cancelPaste(); else if (stackLock) cancelStack(); else if (rulerA) clearRuler(); else if (boxA) { boxA = boxB = null; boxPrev.visible = false; figPrev.visible = false; needsRender = true; } else setSel(null);
 });
 cv.addEventListener('pointerup', () => { if (giz) { const g = giz; revertLive(); giz = null; if (g.d) moveSelection(g.k, g.d); else updateGizmo(); return; } if (stroke) { commit(stroke); stroke = null; } });
 cv.addEventListener('pointerleave', () => { if (!stroke) { ghost.visible = false; needsRender = true; } });
 
 /* ------------------------------ UI ------------------------------ */
 function setTool(t) {
-  tool = t; boxA = null; boxPrev.visible = false; figPrev.visible = false; itemGhost.visible = false; if (pasting) cancelPaste();
+  tool = t; stackLock = null; boxA = null; boxPrev.visible = false; figPrev.visible = false; itemGhost.visible = false; clearRuler(); if (pasting) cancelPaste();
+  if (t === 'ruler') ghost.visible = false;
   refreshFigUI(); refreshItemUI();
   document.querySelectorAll('#tools [data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
   needsRender = true; emit('tool', t);
@@ -1050,7 +1164,7 @@ addEventListener('keydown', e => {
   else if (e.ctrlKey && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
   else if (e.key === '[' || e.key === 'PageDown') setLayer(layer - 1);
   else if (e.key === ']' || e.key === 'PageUp') setLayer(layer + 1);
-  else if (e.key === 'Escape') { if (pasting) cancelPaste(); else if (boxA) { boxA = null; boxPrev.visible = false; figPrev.visible = false; needsRender = true; } else if (tool === 'item') setTool('place'); else setSel(null); }
+  else if (e.key === 'Escape') { if (pasting) cancelPaste(); else if (stackLock) cancelStack(); else if (rulerA) clearRuler(); else if (boxA) { boxA = null; boxPrev.visible = false; figPrev.visible = false; needsRender = true; } else if (tool === 'item' || tool === 'ruler') setTool('place'); else setSel(null); }
   else if (e.key === 'Delete' && sel) eraseSel();
   else if (e.key.startsWith('Arrow') && !e.ctrlKey && !e.altKey && (sel || pasting)) { e.preventDefault(); transformClip(e.key === 'ArrowLeft' || e.key === 'ArrowRight' ? 'x' : 'z', e.key === 'ArrowLeft' || e.key === 'ArrowUp'); }   // arrows roll the selection / paste preview
   else if (e.key.toLowerCase() === 'f') focusCam();
@@ -1058,7 +1172,7 @@ addEventListener('keydown', e => {
   else if (e.key.toLowerCase() === 'r' && !e.ctrlKey && (sel || pasting)) transformClip('rot');   // R rotates the selection / paste preview
   else if (e.key.toLowerCase() === 'r' && !e.ctrlKey) setShape(curShape, curRot + (e.shiftKey ? 3 : 1));
   else if (e.key.toLowerCase() === 't' && !e.ctrlKey) { let n = curShape; for (let k = 0; k < SHAPES.length; k++) { n = (n + (e.shiftKey ? SHAPES.length - 1 : 1)) % SHAPES.length; if (allowed(cur, n)) break; } setShape(n, curRot); }
-  else if ('1234567'.includes(e.key) && e.key) setTool(['place', 'selectcon', 'erase', 'pick', 'boxerase', 'paint', 'select'][+e.key - 1]);
+  else if ('12345678'.includes(e.key) && e.key) setTool(['place', 'selectcon', 'erase', 'pick', 'boxerase', 'paint', 'select', 'ruler'][+e.key - 1]);
 });
 
 /* size */
@@ -1083,7 +1197,7 @@ function resizeGrid(X, H, Z, quiet, nd = depth) {   // H = build height above gr
   if (lost && !quiet && !confirm(`Shrinking removes ${lost} blocks. Continue?`)) { syncSizeInputs(); return false; }
   const wasLayer = layer - depth;
   size = { x: X, y: Y, z: Z }; depth = nd; grid = ng; tmpl = nt; undoS = []; redoS = []; setSel(null); cancelPaste();
-  boxA = null; boxPrev.visible = false; syncSizeInputs(); buildFrame(); setLayer(wasLayer + depth); focusCam(); dirty = true;
+  clearRuler(); cancelStack(); boxA = null; boxPrev.visible = false; syncSizeInputs(); buildFrame(); setLayer(wasLayer + depth); focusCam(); dirty = true;
   return true;
 }
 /* underground layers: checkbox shows/hides them, the number is how deep (1-64) they go below ground level */
@@ -1120,10 +1234,10 @@ function expand(name, qty, raw, mid, depth = 0) {
     for (const [n, q] of Object.entries(it.in || {})) expand(n, q * k, raw, mid, depth + 1);
   } else raw[name] = (raw[name] || 0) + qty;
 }
-function totals() {
+function totals(counts_ = counts, shapeCounts_ = shapeCounts, objCounts_ = objCounts) {   // whole build by default; the selection passes its own counts
   const shop = [], raw = {}, mid = {};
   mats.forEach((m, i) => {
-    const sc = shapeCounts[i + 1]; if (!sc || !(counts[i + 1] || 0) || m.free) return;
+    const sc = shapeCounts_[i + 1]; if (!sc || !(counts_[i + 1] || 0) || m.free) return;
     let c = 0; sc.forEach((n, si) => { if (n) c += n * ((m.shapeCost || {})[SHAPES[si] && SHAPES[si].id] ?? (data.shapeCost || {})[SHAPES[si] && SHAPES[si].id] ?? 1); });
     c = Math.ceil(c - 1e-9);
     shop.push({ m, c, sc });
@@ -1131,7 +1245,7 @@ function totals() {
     else for (const [n, q] of Object.entries(m.recipe || {})) expand(n, q * c, raw, mid);
   });
   OBJECTS.forEach((o, i) => {   // placed items (doors)
-    const c = objCounts[i + 1] || 0; if (!c) return;
+    const c = objCounts_[i + 1] || 0; if (!c) return;
     const bm = mats.find(m => m.id === o.mat);
     shop.push({ m: { name: o.name, color: bm ? bm.color : '#999' }, c, sc: [] });
     const tmp = {}; expand(o.name, c, raw, tmp); for (const k in tmp) if (k !== o.name) mid[k] = (mid[k] || 0) + tmp[k];
@@ -1140,17 +1254,37 @@ function totals() {
   const fin = o => Object.entries(o).map(([n, q]) => [n, Math.ceil(q - 1e-9)]).sort((a, b) => b[1] - a[1]);
   return { shop, raw: fin(raw), mid: fin(mid) };
 }
+// Counts of the blocks and items inside the selection only (a picked structure counts just its own cells)
+function selCounts() {
+  const c = new Array(mats.length + 1).fill(0), sc = Array.from({ length: mats.length + 1 }, () => new Array(16).fill(0)), oc = new Array(16).fill(0);
+  const { lo, hi, mask } = sel;
+  for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) for (let x = lo[0]; x <= hi[0]; x++) {
+    const i = idx(x, y, z), v = grid[i]; if (!v || (mask && !mask.has(i))) continue;
+    if (isObj(v)) { if (!(v & 0x4000)) oc[(v >> 8) & 15]++; continue; }   // a door counts once, by its lower half
+    const m = v & 255; if (m <= mats.length) { c[m]++; sc[m][(v >> 8) & 15]++; }
+  }
+  return [c, sc, oc];
+}
+const shopRowsHtml = (shop, empty) => shop.length
+  ? shop.map(r => `<tr><td><span class="sw" style="display:inline-block;vertical-align:middle;background:${r.m.color}"></span> ${r.m.name}${r.sc.some((n, si) => si && n) ? `<div class="note" style="margin:0">${r.sc.map((n, si) => n ? SHAPES[si].name.replace(/ \(.*\)/, '') + ' ' + n : '').filter(Boolean).join(' · ')}</div>` : ''}</td><td class="n">${r.c.toLocaleString()}</td></tr>`).join('')
+  : `<tr><td class="note">${empty}</td></tr>`;
+const shopText = shop => shop.map(r => `${r.c}\t${r.m.name}`).join('\n');
+function renderSelList() {
+  $('#selList').hidden = !sel;
+  if (sel) $('#selShop').innerHTML = shopRowsHtml(totals(...selCounts()).shop, 'No blocks in the selection.');
+}
+bus.addEventListener('sel', scheduleLists);
+$('#bCopySel').onclick = () => { if (sel) copyText(shopText(totals(...selCounts()).shop)); };
 function renderLists() {
+  renderSelList();
   const { shop, raw, mid } = totals();
   let bad = 0; mats.forEach((m, i) => (shapeCounts[i + 1] || []).forEach((n, si) => { if (n && !allowed(i + 1, si)) bad += n; }));
   $('#shapeWarn').textContent = bad ? `${bad} block(s) use a shape that Eco 14.3 doesn't offer for that material.` : '';
   $('#mid').innerHTML = mid.length ? mid.map(([n, q]) => { const it = data.items[n] || {}; return `<tr title="${it.at || ''} ${it.skill || ''}"><td>${n}<div class="note" style="margin:0">${it.at || ''}${it.skill ? ' · ' + it.skill : ''}</div></td><td class="n">${q.toLocaleString()}</td></tr>`; }).join('') : '<tr><td class="note">–</td></tr>';
-  $('#shop').innerHTML = shop.length
-    ? shop.map(r => `<tr><td><span class="sw" style="display:inline-block;vertical-align:middle;background:${r.m.color}"></span> ${r.m.name}${r.sc.some((n, si) => si && n) ? `<div class="note" style="margin:0">${r.sc.map((n, si) => n ? SHAPES[si].name.replace(/ \(.*\)/, '') + ' ' + n : '').filter(Boolean).join(' · ')}</div>` : ''}</td><td class="n">${r.c.toLocaleString()}</td></tr>`).join('')
-    : '<tr><td class="note">No blocks yet.</td></tr>';
+  $('#shop').innerHTML = shopRowsHtml(shop, 'No blocks yet.');
   $('#raw').innerHTML = raw.length ? raw.map(([n, q]) => `<tr><td>${n}</td><td class="n">${q.toLocaleString()}</td></tr>`).join('') : '<tr><td class="note">–</td></tr>';
 }
-$('#bCopyShop').onclick = () => copyText(totals().shop.map(r => `${r.c}\t${r.m.name}`).join('\n'));
+$('#bCopyShop').onclick = () => copyText(shopText(totals().shop));
 $('#bCopyRaw').onclick = () => copyText(totals().raw.map(([n, q]) => `${q}\t${n}`).join('\n'));
 async function copyText(t) { emit('copied'); try { await navigator.clipboard.writeText(t); toast('Copied'); } catch { toast('Copy failed', true); } }
 
@@ -1176,7 +1310,7 @@ function deserialize(o) {
   if (Array.isArray(o.terr)) { let tp = 0; for (let k = 0; k < o.terr.length; k += 2) { const m = map[o.terr[k] - 1] || 0, r = o.terr[k + 1]; if (m) nt.fill(m, tp, Math.min(tp + r, nt.length)); tp += r; } }
   const dp = Math.max(0, Math.min(64, o.depth | 0)); depth = dp < Y ? dp : 0; showUnder = depth > 0;
   size = { x: X, y: Y, z: Z }; grid = ng; tmpl = nt; undoS = []; redoS = []; setSel(null); cancelPaste(); $('#pname').value = o.name || 'Untitled build';
-  syncSizeInputs(); buildFrame(); setLayer(0); focusCam(); dirty = true;   // a loaded build starts on its lowest layer
+  clearRuler(); cancelStack(); syncSizeInputs(); buildFrame(); setLayer(0); focusCam(); dirty = true;   // a loaded build starts on its lowest layer
   if (missing) toast(`${missing} blocks used block types missing from your data and were dropped`, true);
 }
 // "Insert build": reads another saved build and puts its blocks (not its terrain) on the clipboard, trimmed to their bounding box, then starts pasting.
@@ -1612,7 +1746,7 @@ function loop(now = performance.now()) {
   const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
   if (moveKeys.size) moveCamera(dt);
   if (dirty) rebuild();
-  if (needsRender) { needsRender = false; renderer.render(scene, camera); }
+  if (needsRender) { needsRender = false; renderer.render(scene, camera); drawLabels(); }
 }
 
 /* side panels: show / hide */
@@ -1646,5 +1780,5 @@ syncPressed();
 makeThreeMats(); buildPalette(); buildShapes(); updateSelUI(); refreshFigUI(); buildFrame(); syncSizeInputs(); setLayer(0); resize();
 try { const a = store.get('ecoplanner.autosave'); if (a) deserialize(JSON.parse(a)); else focusCam(); } catch { focusCam(); }
 window.__eco = { setCell, commit, moveSelection, undo, redo, serialize, deserialize, get tmpl() { return tmpl; }, selectConnected, get grid() { return grid; }, get size() { return size; }, get clip() { return clip; }, get sel() { return sel; }, setSel, rebuild, setLayer, camera, controls };
-initTutorial({ bus, serialize, deserialize, setTool, setShape, selectMat, setLayer, toggleFigPanel, toggleItemPanel, setSel, getState: () => ({ tool, cur, curShape, curRot, layer, sel, grid, size }), store });
+initTutorial({ bus, serialize, deserialize, setTool, setShape, selectMat, setLayer, toggleFigPanel, toggleItemPanel, setFigStack, setSel, getState: () => ({ tool, cur, curShape, curRot, layer, sel, grid, size }), store });
 loop();

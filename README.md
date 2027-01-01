@@ -111,6 +111,7 @@ Pick a **block** from the palette and a **shape** (cube, floors, stairs, slope, 
 | **Box erase** | `5` | Click two corners to clear an area |
 | **Paint layer** | `6` | Hold the left button and drag to place many blocks, only on the current layer |
 | **Select with box** | `7` | See [Selecting and editing](#-selecting-and-editing) |
+| **Ruler** | `8` | Click point A, then point B to see the distance between them |
 
 Shapes that have a direction (stairs, slopes) can be turned with `R` or the **Rotate** button, and `T` cycles to the next shape.
 The **Size** menu in the top bar changes the build area (Medium, Large, Huge or Custom).
@@ -126,6 +127,7 @@ Open the **Figures** button at the top-left of the 3D view for ready-made shapes
 - Choose **Filled** or **Outline**.
 - Choose the direction: **Floor**, or a **Wall** facing front/back or left/right.
 - Click one corner, then the opposite corner of the box the figure should fit in.
+- **Stack on top of a build:** tick it to join figures, such as a pyramid roof on walls or a cone on a round tower. Point at the top of a build and click: the figure takes its width and depth and gets a ready height. `Shift` + click to set the height yourself.
 - `Esc` cancels.
 
 ---
@@ -177,6 +179,8 @@ Use the **layer slider** (or `[` and `]`) to move up and down through your build
 
 ## 📋 Shopping lists
 
+When something is selected, a **Selected blocks** list appears above the shopping list with only the blocks in the selection, and the selection size (X, Y, Z) is shown on its edges.
+
 <!-- Add a screenshot of the right panel here -->
 
 The right panel updates as you build:
@@ -211,7 +215,7 @@ Your build is also autosaved in the browser. The `saves` folder is ignored by gi
 
 | Key | Action |
 |-----|--------|
-| `1` - `7` | Choose tool |
+| `1` - `8` | Choose tool |
 | `R` | Rotate shape, or rotate selection / paste preview |
 | `T` | Next shape |
 | `W` `A` `S` `D` / `Q` `E` | Fly around / down and up |

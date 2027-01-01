@@ -95,6 +95,9 @@ h3:first-child{margin-top:0}
 #bVer{right:90px}
 #bFig,#bItems{position:absolute;left:8px;top:8px;z-index:6;background:#1d2228e6}
 #bItems{left:86px}
+#labels{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:2}
+.lbl{position:absolute;transform:translate(-50%,-50%);font-size:11px;line-height:1.3;white-space:nowrap;background:#000c;color:#fff;padding:0 4px;border-radius:4px;border:1px solid #888}
+.lbl.dx{border-color:#e53935}.lbl.dy{border-color:#43a047}.lbl.dz{border-color:#1e88e5}.lbl.rl{border-color:#4dd0e1}
 #status{position:absolute;left:160px;top:8px;background:#000a;padding:4px 8px;border-radius:5px;pointer-events:none}
 #helpModal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;z-index:10}
 #helpModal .box{background:#1d2228;border:1px solid #6b7886;border-radius:8px;padding:14px;width:min(820px,94vw);max-height:90vh;overflow:auto;display:flex;flex-direction:column;gap:8px}
@@ -212,7 +215,8 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
       <button data-tool="pick" title="Take the material, shape and rotation of a block (4)">4 Pick</button>
       <button data-tool="boxerase" title="Click a corner, the opposite corner, then set the height (3 clicks)">5 Box erase</button>
       <button data-tool="paint" title="Hold the left button and drag to place many blocks, only on the current layer (6)">6 Paint layer</button>
-      <button data-tool="select" style="grid-column:1/-1" title="Click a corner, the opposite corner, then set the height (3 clicks)">7 Select with box</button>
+      <button data-tool="select" title="Click a corner, the opposite corner, then set the height (3 clicks)">7 Select with box</button>
+      <button data-tool="ruler" title="Measure the distance: click point A, then point B (8)">8 Ruler</button>
       <button id="bUndo" title="Undo (Ctrl+Z)">Undo</button>
       <button id="bRedo" title="Redo (Ctrl+Y)">Redo</button>
     </div>
@@ -269,6 +273,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
       <h3>Flat figures lie</h3>
       <div class="tools" id="figOr"><button data-or="floor" class="on">Floor</button><button data-or="wallz" title="Vertical, facing front/back">Wall ↔</button><button data-or="wallx" title="Vertical, facing left/right">Wall ↕</button></div>
       <div class="row"><label><input type="checkbox" id="figFlip"> Upside-down (dome, cone, pyramid)</label></div>
+      <div class="row"><label><input type="checkbox" id="figStack"> Stack on top of a build</label></div>
       <div class="note" id="figHint" role="status" style="margin:0"></div>
     </div>
   </div>
@@ -283,9 +288,15 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
     </div>
   </div>
     <div id="status" aria-hidden="true">–</div>
+    <div id="labels" aria-hidden="true"></div>
   </main>
 
   <aside id="right" aria-label="Shopping list">
+    <div id="selList" hidden>
+      <h3>Selected blocks</h3>
+      <table id="selShop"></table>
+      <div class="row"><button id="bCopySel">Copy as text</button></div>
+    </div>
     <h3>Shopping list (blocks)</h3>
     <table id="shop"></table>
     <div class="row"><button id="bCopyShop">Copy as text</button></div>
@@ -348,7 +359,7 @@ td.n{text-align:right;font-variant-numeric:tabular-nums}
   <dt><kbd>F</kbd></dt><dd>Focus the build</dd></dl>
   <h3>Building</h3>
   <dl><dt>Left click / drag</dt><dd>Use the current tool</dd>
-  <dt><kbd>1</kbd>–<kbd>7</kbd></dt><dd>Place, Select structure, Erase, Pick, Box erase, Paint layer, Select with box</dd>
+  <dt><kbd>1</kbd>–<kbd>8</kbd></dt><dd>Place, Select structure, Erase, Pick, Box erase, Paint layer, Select with box, Ruler</dd>
   <dt><kbd>Shift</kbd> + click</dt><dd>Line: the block under the cursor lights up as the start, click to place (hold <kbd>Alt</kbd> to lock the axis)</dd>
   <dt><kbd>R</kbd> / <kbd>T</kbd></dt><dd>Rotate shape / next shape (<kbd>Shift</kbd> reverses)</dd>
   <dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Layer down / up (also Page Down / Page Up)</dd>
