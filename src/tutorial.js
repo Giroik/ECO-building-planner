@@ -50,7 +50,9 @@ export function initTutorial(api) {
     { ph: 1, title: 'Figures', text: 'Open the Figures menu for spheres, domes, cylinders and more.', target: '#bFig', prep: () => { api.setSel(null); api.setTool('place'); api.toggleFigPanel(false); }, wait: { event: 'figpanel', test: d => d === true }, hint: 'Open Figures' },
     { ph: 1, title: 'Draw a figure', text: 'Choose a figure, then click three times in the 3D area: one corner, the opposite corner, then the height. Pick a different figure first if you like.', target: '#figPanel', free: ['#cv'], wait: { event: 'edit', test: d => d.added >= 6 }, hint: 'Draw a figure' },
 
-    { ph: 1, title: 'Items', text: 'Open the Items menu for doors and other things that are not blocks.', target: '#bItems', prep: () => { api.toggleFigPanel(false); api.toggleItemPanel(false); api.setTool('place'); }, wait: { event: 'itempanel', test: d => d === true }, hint: 'Open Items' },
+    { ph: 1, title: 'Stack figures', text: 'Figures can be joined, such as a roof on walls. Tick Stack on top of a build in the Figures menu.', target: '#figPanel', prep: () => { api.toggleItemPanel(false); api.toggleFigPanel(true); api.setFigStack(false); }, wait: { event: 'figstack', test: d => d === true }, hint: 'Tick the box' },
+    { ph: 1, title: 'Put a roof on it', text: 'Choose Pyramid, then point at the top of your figure or a block. The preview takes its width and depth. Click to place it, or Shift+click to set the height yourself.', target: '#figPanel', free: ['#cv'], prep: () => { api.toggleFigPanel(true); api.setFigStack(true); }, wait: { event: 'edit', test: d => d.added >= 1 }, hint: 'Stack a figure' },
+    { ph: 1, title: 'Items', text: 'Open the Items menu for doors and other things that are not blocks.', target: '#bItems', prep: () => { api.setFigStack(false); api.toggleFigPanel(false); api.toggleItemPanel(false); api.setTool('place'); }, wait: { event: 'itempanel', test: d => d === true }, hint: 'Open Items' },
     { ph: 1, title: 'Place a door', text: 'Choose a door, then click in the 3D area where it goes. A door is 1 wide and 2 high and turns to run along the walls beside it. R turns it, Esc stops placing.', target: '#itemPanel', free: ['#cv'], wait: { event: 'edit', test: () => api.getState().grid.some(v => v & 0x8000) }, hint: 'Place a door' },
 
     { ph: 2, title: 'Build a tiny house', text: 'Now try it yourself. Build a small hut with a floor, four walls and a roof. Use at least two materials and about 30 blocks. Use any tools from the left. The progress line below fills in as you go.', target: null, prep: () => { api.toggleFigPanel(false); api.toggleItemPanel(false); api.setSel(null); api.setTool('place'); }, goal: true, free: ['#cv', '#left'], pos: 'top', wait: { event: 'edit', test: (d, c) => c.n >= 30 && c.mats >= 2 }, hint: 'Build the house' },
@@ -68,7 +70,7 @@ export function initTutorial(api) {
     const app = $('#app'); savedPanels = [!app.classList.contains('hideL'), !app.classList.contains('hideR')];
     if (!savedPanels[0]) $('#tgL').click(); if (!savedPanels[1]) $('#tgR').click();
     api.deserialize({ format: 'eco-planner', v: 2, name: 'Tutorial build', size: [32, 32, 32], palette: [], rle: [0, 32 * 32 * 32] });
-    api.toggleFigPanel(false); api.toggleItemPanel(false);
+    api.setFigStack(false); api.toggleFigPanel(false); api.toggleItemPanel(false);
     el.card.hidden = false;
     addEventListener('resize', place); addEventListener('keydown', onKey, true);
     REPLACE.forEach(n => bus.addEventListener(n, replace));
@@ -80,7 +82,7 @@ export function initTutorial(api) {
     idx = -1; el.card.hidden = true; el.ring.hidden = true; el.dim.setAttribute('hidden', '');
     removeEventListener('resize', place); removeEventListener('keydown', onKey, true);
     REPLACE.forEach(n => bus.removeEventListener(n, replace));
-    api.toggleFigPanel(false); api.toggleItemPanel(false); api.setSel(null); api.setTool('place');
+    api.setFigStack(false); api.toggleFigPanel(false); api.toggleItemPanel(false); api.setSel(null); api.setTool('place');
     if (saved) api.deserialize(saved); saved = null;
     window.__ecoTour = false;
     const app = $('#app'); const now = [!app.classList.contains('hideL'), !app.classList.contains('hideR')];
@@ -132,7 +134,7 @@ export function initTutorial(api) {
   }
 
   /* ---------- spotlight + card placement ---------- */
-  const REPLACE = ['tool', 'figpanel', 'itempanel', 'layer', 'shape', 'sel'];
+  const REPLACE = ['tool', 'figpanel', 'figstack', 'itempanel', 'layer', 'shape', 'sel'];
   const replace = () => requestAnimationFrame(place);   // the app may resize things after an action (hints, panels)
   function place() {
     if (idx < 0) return;
